@@ -1,14 +1,66 @@
 # CodeArena
 
-An online judge that runs submitted C++ and Python code in a Docker sandbox.
-Currently at **Phase 7** (web page): you can submit code to the API, a separate
-worker judges it in the sandbox, and you poll for the verdict. It has a web page
-but no user accounts, and it is meant to run on your own machine only.
+An online judge: write C++ or Python in the browser, submit it, and get a verdict
+after it runs against hidden tests in a locked-down Docker container.
 
-## Run locally
+![CodeArena showing a C++ solution with the verdict Accepted](docs/screenshot.jpg)
 
-Needs Node.js 22 or newer and Docker Desktop (running). Download the two sandbox
-images first (see [Sandbox](#sandbox)).
+It is meant to run on your own machine. There are no user accounts, and it is
+**not hardened enough to host publicly**.
+
+## Features
+
+- Five verdicts: Accepted, Wrong Answer, Time Limit Exceeded, Runtime Error and
+  Compilation Error
+- A sandbox for every run: no network, read-only filesystem, unprivileged user,
+  and limits on time, memory, processes and output
+- A queue and a separate worker, so the API answers without waiting for judging
+- Recovery from a stopped Redis or a killed worker without losing submissions
+- Hidden test data is never returned by the API
+
+Built with Node.js, TypeScript, Express, PostgreSQL, Redis with BullMQ, and
+Docker. The web page is plain HTML, CSS and JavaScript with no build step.
+
+## How it works
+
+```mermaid
+flowchart LR
+  B[Browser] -->|submit and poll| A[API]
+  A -->|save as PENDING| P[(PostgreSQL)]
+  A -->|queue the submission id| R[(Redis)]
+  R --> W[Judge worker]
+  W -->|read tests, write verdict| P
+  W -->|compile and run| S[Docker sandbox]
+```
+
+1. The API checks the submission, saves it, queues its id and replies at once.
+2. The worker takes the job, compiles the code if it is C++, and runs it once
+   per test, each time in a new container. Test input goes in through stdin.
+3. It stops at the first failing test and saves the verdict.
+4. The page polls until the status is `DONE`.
+
+Design choices:
+
+- **The database is the source of truth.** A queue job holds only an id, so a
+  lost job can be created again from the database.
+- **The API never runs user code.** Only the worker talks to the sandbox.
+- **Compiling is sandboxed too**, because the compiler processes untrusted input.
+
+## Run it
+
+You need Node.js 22 or newer and Docker Desktop (running). Download the two
+sandbox images once. `gcc:14` takes about 2 GB on disk and `python:3.13-slim`
+under 200 MB.
+
+```powershell
+docker pull gcc:14
+```
+
+```powershell
+docker pull python:3.13-slim
+```
+
+Then set up and start the API:
 
 ```powershell
 Copy-Item .env.example .env
@@ -18,19 +70,18 @@ npm run seed
 npm run dev
 ```
 
-Then start the worker in a second terminal. Without it, submissions stay
-`PENDING`.
+Start the judge in a second terminal. Without it, submissions stay `PENDING`.
 
 ```powershell
 npm run worker
 ```
 
-Open `http://127.0.0.1:4000` in a browser to pick a problem, write C++ or
-Python, submit it and see the verdict. The page is plain HTML, CSS and
-JavaScript in `public/`, with no build step. The editor has line numbers and
-auto-indent but no syntax highlighting.
+Open <http://127.0.0.1:4000>.
 
-The API is on the same address:
+PostgreSQL is published on port **5433**, so it does not clash with a native
+install on 5432. To stop the database and Redis, run `npm run services:down`.
+
+## API
 
 | Endpoint | Returns |
 | --- | --- |
@@ -43,83 +94,17 @@ A submission is JSON with `problem_id`, `language` (`cpp` or `python`) and `code
 (at most 64 KB):
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:4000/submissions -Method Post -ContentType 'application/json' -Body '{"problem_id":1,"language":"python","code":"a,b=map(int,input().split())
-print(a+b)"}'
+Invoke-RestMethod http://127.0.0.1:4000/submissions -Method Post -ContentType 'application/json' -Body '{"problem_id":1,"language":"python","code":"a,b=map(int,input().split())\nprint(a+b)"}'
 ```
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:4000/submissions/1
 ```
 
-PostgreSQL is published on port **5433**, so it does not clash with a native
-install on 5432.
+## Verdicts
 
-## Problems
-
-Problems and their tests live in `src/seed-data.ts`. After editing it, run
-`npm run seed` again: problems are matched by title and their tests replaced.
-Renaming or removing a problem there does not delete the old database row.
-
-The file includes the hidden tests, so anyone who can read this repository can
-read them. That is acceptable for a demo, not for a real contest.
-
-## Sandbox
-
-The sandbox needs two images, downloaded once. `gcc:14` takes about 2 GB on disk
-and `python:3.13-slim` under 200 MB:
-
-```powershell
-docker pull gcc:14
-```
-
-```powershell
-docker pull python:3.13-slim
-```
-
-```powershell
-npm run sandbox:demo
-```
-
-```powershell
-npm run sandbox:check
-```
-
-The demo runs one hardcoded program. The check runs deliberately bad programs
-and confirms the limits hold.
-
-The compile step and every run each get a new container with no network, an
-unprivileged user, no capabilities, one CPU, at most 64 processes, and memory,
-time, file-size and output limits. The filesystem is read-only: a run can write
-only to a small `/tmp` that is destroyed with the container, and the compile step
-also to the folder that receives the binary.
-
-Known limits: containers share the host kernel, so this is for local use only.
-Run time is taken from Docker's start and finish timestamps, so it includes
-container overhead (150 to 190 ms measured). A program is therefore timed out
-only when it passes its limit by more than 500 ms, which means one that runs
-slightly over its limit can still pass. An accepted `runtime_ms` can be a little
-above the limit.
-
-Ctrl+C on the worker was tested on Windows. The protection for Linux and macOS
-has not been tested.
-
-## Judging
-
-With the database running and seeded, judge a file against a problem id:
-
-```powershell
-npm run judge -- 1 solution.py
-```
-
-```powershell
-npm run judge:check
-```
-
-The check judges correct and deliberately bad programs and confirms each
-verdict.
-
-Tests run in order and stop at the first failure. Checks are applied in this
-order:
+Checks are applied in this order, so that partial output from a killed or crashed
+program is not reported as a wrong answer:
 
 | Condition | Verdict |
 | --- | --- |
@@ -129,65 +114,100 @@ order:
 | Output differs | Wrong Answer |
 | Every test passes | Accepted |
 
-There is no separate Memory Limit Exceeded verdict: it is a Runtime Error with
-the message "Memory limit exceeded". Python has no compile step, so a Python
-syntax error is a Runtime Error. Output comparison ignores CRLF line endings,
-trailing spaces and trailing blank lines. A program's own error output is never
-returned, because it could print hidden test input there.
+- There is no separate Memory Limit Exceeded verdict. It is a Runtime Error with
+  the message "Memory limit exceeded".
+- Python has no compile step, so a Python syntax error is a Runtime Error.
+- Output comparison ignores CRLF line endings, trailing spaces and trailing blank
+  lines.
+- A program's own error output is never returned, because it could print hidden
+  test input there.
 
-## Queue and worker
+## Sandbox
+
+Every compile and every run gets a new container, removed afterwards:
+
+| Protection | Setting |
+| --- | --- |
+| Network | none |
+| Filesystem | read-only, except a small temporary `/tmp` |
+| User | unprivileged, all capabilities dropped, no new privileges |
+| CPU and processes | 1 CPU, at most 64 processes |
+| Memory and time | per problem (default 256 MB and 2 s) |
+| Output | 1 MB per run |
+
+The compile step has its own limits (20 s, 512 MB) and can also write to the
+folder that receives the binary.
+
+Run time comes from Docker's start and finish timestamps, so it includes
+container overhead (150 to 190 ms measured). A program is therefore timed out
+only when it passes its limit by more than 500 ms: one slightly over its limit can
+still pass, and an accepted `runtime_ms` can be a little above the limit.
+
+## Queue, limits and recovery
 
 The worker judges two submissions at a time; set `WORKER_CONCURRENCY` to change
-that. `status` goes from `PENDING` to `RUNNING` to `DONE`. If the judge itself fails
-on a submission 5 times, it becomes `FAILED`, with no verdict. Failures while
-Docker or a sandbox image is unavailable are not counted.
+that. `status` goes from `PENDING` to `RUNNING` to `DONE`.
 
-Every 15 seconds the worker queues again any unfinished submission that has no
-job. That covers Redis being down at submit time and jobs that failed for
-infrastructure reasons, such as Docker being stopped. A job whose worker was
-killed is picked up again by the queue after about a minute.
-
-```powershell
-npm run e2e:check
-```
-
-Stop your own worker before running this check. It starts its own API and worker.
-
-Measured on one Windows 11 development machine with Docker Desktop, concurrency 2:
-
-| Measurement | Result |
-| --- | --- |
-| Submit to verdict, one test run (crash, compile error) | about 1.1 s |
-| Submit to verdict, infinite loop (2 s limit) | about 4.7 s |
-| Submit to verdict, correct solution with 7 tests | 6 to 8 s |
-| 25 submissions at once, 7 tests each | accepted in 69 ms, all judged in 102 s |
-
-Most of that time is creating and removing a container for every test.
-
-## Limits and cleanup
+- Every 15 seconds the worker queues again any unfinished submission that has no
+  job, for example after Redis was down.
+- A job whose worker was killed is picked up again after about a minute.
+- A worker removes containers and temporary folders left by a killed one once
+  they are more than 5 minutes old.
+- If the judge itself fails on a submission 5 times, it becomes `FAILED`, with no
+  verdict. Failures while Docker or a sandbox image is unavailable do not count.
 
 | Setting | Default | When exceeded |
 | --- | --- | --- |
 | `SUBMIT_RATE_PER_MINUTE` | 30 per client address | `429` |
 | `MAX_PENDING_SUBMISSIONS` | 500 unfinished submissions | `503` |
 
-The rate limit is held in the API process, so it resets on restart. Without user
-accounts it counts by network address, which on a local machine means everyone
-shares one limit.
+The rate limit is held in the API process, so it resets on restart. On a local
+machine everyone shares one limit.
 
-A killed worker can leave a container and a temporary folder behind. A running
-worker removes those once they are more than 5 minutes old.
+## Testing
 
-## Tested against
+| Command | What it checks | Needs |
+| --- | --- | --- |
+| `npm run typecheck` | Types | nothing |
+| `npm run sandbox:check` | Each sandbox limit holds | Docker |
+| `npm run judge:check` | Verdicts for correct and bad programs | Docker, seeded database |
+| `npm run e2e:check` | API, queue, worker and recovery | Docker, seeded database, your own worker stopped |
 
-`npm run e2e:check` sends these through the API, queue and worker: fork bombs in
-C++ and Python, infinite loop, endless sleep, memory bomb, network connection,
-file writes, a program that kills or freezes its parent process, output flood and
-compile bomb. None is accepted, a normal submission still passes afterwards, and
-no containers or folders are left.
+`e2e:check` also sends hostile programs through the whole system: fork bombs,
+endless loop and sleep, memory bomb, network connection, file writes, killing or
+freezing the parent process, output flood and compile bomb. None is accepted, and
+a normal submission still passes afterwards.
 
-This is not a security audit. A public deployment needs a stronger boundary such
-as gVisor or a microVM, plus authentication.
+Measured on one Windows 11 development machine with Docker Desktop, concurrency 2:
+
+| Measurement | Result |
+| --- | --- |
+| Submit to verdict, one test run (crash, compile error) | about 1.1 s |
+| Submit to verdict, infinite loop (2 s limit) | about 5.3 s |
+| Submit to verdict, correct solution with 7 tests | 8 to 9 s |
+| 25 submissions at once, 7 tests each | all taken in under 0.1 s, judged in 110 s |
+
+Most of that time is creating and removing a container for every test.
+
+## Known limits
+
+- Containers share the host kernel. This has not had an independent security
+  audit; a public deployment would need a stronger boundary such as gVisor or a
+  microVM, plus authentication.
+- Developed and tested on Windows 11. It has not been tested on Linux or macOS.
+- Judging is slow for problems with many tests.
+- Answers are compared as text, so problems with several valid answers are not
+  supported.
+- The editor has no syntax highlighting.
+
+## Problems
+
+Problems and their tests live in `src/seed-data.ts`. After editing it, run
+`npm run seed` again: problems are matched by title and their tests replaced.
+Renaming or removing a problem there does not delete the old database row.
+
+The file includes the hidden tests, so anyone who can read this repository can
+read them. That is acceptable for a demo, not for a real contest.
 
 ## Schema changes
 
