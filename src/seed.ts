@@ -1,0 +1,52 @@
+import { pool } from "./db.js";
+import { problems } from "./seed-data.js";
+
+// Safe to run again: problems are matched by title, so their ids (and any
+// submissions pointing at them) survive, and their test cases are replaced.
+// Problems removed from seed-data.ts stay in the database.
+async function seed(): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    for (const problem of problems) {
+      const { rows } = await client.query<{ id: number }>(
+        `INSERT INTO problems (title, statement, time_limit_ms, memory_limit_mb)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (title) DO UPDATE
+           SET statement = EXCLUDED.statement,
+               time_limit_ms = EXCLUDED.time_limit_ms,
+               memory_limit_mb = EXCLUDED.memory_limit_mb
+         RETURNING id`,
+        [
+          problem.title,
+          problem.statement,
+          problem.timeLimitMs ?? 2000,
+          problem.memoryLimitMb ?? 256,
+        ],
+      );
+      const id = rows[0]!.id;
+
+      await client.query("DELETE FROM test_cases WHERE problem_id = $1", [id]);
+      for (const [index, test] of problem.tests.entries()) {
+        await client.query(
+          `INSERT INTO test_cases (problem_id, input, expected_output, is_sample, position)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [id, test.input, test.output, test.sample ?? false, index + 1],
+        );
+      }
+      console.log(`${id}. ${problem.title}: ${problem.tests.length} tests`);
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+try {
+  await seed();
+} finally {
+  await pool.end();
+}
