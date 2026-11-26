@@ -1,25 +1,58 @@
 # CodeArena
 
-An online judge: write C++ or Python in the browser, submit it, and get a verdict
-after it runs against hidden tests in a locked-down Docker container.
+A coding interview preparation platform: study patterns, browse company-wise
+question lists, track your progress, and solve problems in a local online judge
+that runs C++ and Python in a locked-down Docker container.
 
-![CodeArena showing a C++ solution with the verdict Accepted](docs/screenshot.jpg)
+![CodeArena's patterns page](docs/screenshot.jpg)
 
 It is meant to run on your own machine. There are no user accounts, and it is
 **not hardened enough to host publicly**.
 
 ## Features
 
-- Five verdicts: Accepted, Wrong Answer, Time Limit Exceeded, Runtime Error and
-  Compilation Error
-- A sandbox for every run: no network, read-only filesystem, unprivileged user,
-  and limits on time, memory, processes and output
-- A queue and a separate worker, so the API answers without waiting for judging
-- Recovery from a stopped Redis or a killed worker without losing submissions
+- Problems from public company lists, with search and filters by difficulty,
+  topic and status; titles open on LeetCode
+- 16 coding patterns, each with a short guide and example problems
+- Company pages with time periods and frequency scores
+- 16 topic categories, solved marks, bookmarks and a progress dashboard
+- A local judge with five verdicts, a sandbox for every run, and a queue with a
+  separate worker
 - Hidden test data is never returned by the API
 
 Built with Node.js, TypeScript, Express, PostgreSQL, Redis with BullMQ, and
-Docker. The web page is plain HTML, CSS and JavaScript with no build step.
+Docker. The web pages are plain HTML, CSS and JavaScript modules with no build
+step. Fonts come from Google Fonts.
+
+## Question data
+
+`npm run data:import` downloads two public repositories into `data/` and builds
+`public/data/` from them. Add `-- --update` to download them again.
+
+- [liquidslr/leetcode-company-wise-problems](https://github.com/liquidslr/leetcode-company-wise-problems):
+  company question lists
+- [Chanda-Abdul's coding patterns](https://github.com/Chanda-Abdul/Several-Coding-Patterns-for-Solving-Data-Structures-and-Algorithms-Problems-during-Interviews):
+  the pattern list and example problems
+
+Neither repository has a licence, so their data is **not committed here**. Only
+titles, difficulties, topics, links and frequencies are kept, never problem
+statements. The pattern guides are written for this project. This project is not
+affiliated with LeetCode or any company named.
+
+Notes on the data:
+
+- Company lists show what someone reported, not what a company will ask.
+- The dataset's acceptance rate column looks wrong, so it is not shown.
+- Some links may be LeetCode premium problems.
+
+Solved marks and bookmarks are stored in your browser only. Clearing site data
+erases them.
+
+## Hero image
+
+The home page shows `public/images/hero-developer.jpg` (or `.png`, `.webp`). The
+picture used for this project was generated with Canva's image generator. Until
+a file is there, the page shows a labelled placeholder.
 
 ## How it works
 
@@ -65,6 +98,7 @@ Then set up and start the API:
 ```powershell
 Copy-Item .env.example .env
 npm install
+npm run data:import
 npm run services:up
 npm run seed
 npm run dev
@@ -189,6 +223,17 @@ Measured on one Windows 11 development machine with Docker Desktop, concurrency 
 
 Most of that time is creating and removing a container for every test.
 
+## Pages
+
+| Address | Page |
+| --- | --- |
+| `#/` | Home: statistics, categories, patterns, companies, progress |
+| `#/problems`, `#/category/<name>` | Problem lists |
+| `#/patterns` | Pattern guides |
+| `#/companies`, `#/company/<name>` | Company question lists |
+| `#/dashboard` | Your progress |
+| `#/arena` | The local judge |
+
 ## Known limits
 
 - Containers share the host kernel. This has not had an independent security
@@ -199,6 +244,8 @@ Most of that time is creating and removing a container for every test.
 - Answers are compared as text, so problems with several valid answers are not
   supported.
 - The editor has no syntax highlighting.
+- Progress is not synced between browsers or devices.
+- Companies are shown with letter badges, not their logos.
 
 ## Problems
 

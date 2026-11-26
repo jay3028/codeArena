@@ -11,10 +11,12 @@ app.disable("x-powered-by");
 app.use(
   express.static(fileURLToPath(new URL("../public", import.meta.url)), {
     setHeaders: (res) => {
-      // Only our own files may load or run, and no other site may frame the page.
+      // Only our own files may run, plus the web fonts from Google. No other site
+      // may frame the page.
       res.setHeader(
         "Content-Security-Policy",
-        "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+        "default-src 'self'; style-src 'self' https://fonts.googleapis.com; " +
+          "font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
       );
       res.setHeader("X-Content-Type-Options", "nosniff");
     },

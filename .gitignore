@@ -2,3 +2,6 @@ node_modules/
 dist/
 .env
 *.log
+# Third-party question data (no licence): rebuild with `npm run data:import`
+/data/
+/public/data/

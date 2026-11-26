@@ -3,66 +3,46 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CodeArena</title>
+  <title>CodeArena · The ultimate DSA arena</title>
+  <meta name="description" content="Practice coding patterns and company-wise interview questions, and run your code in a local judge.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Orbitron:wght@600;800;900&family=Space+Grotesk:wght@500;700&display=swap">
   <link rel="stylesheet" href="/styles.css">
-  <script src="/app.js" defer></script>
+  <script type="module" src="/js/main.js"></script>
 </head>
 <body>
-  <header class="top">
-    <img src="/favicon.svg" alt="" width="34" height="34">
-    <h1>Code<span>Arena</span></h1>
-    <p>Write it. Run it. Get a verdict.</p>
+  <a class="skip" href="#view" data-skip>Skip to content</a>
+
+  <header class="nav">
+    <a class="brand" href="#/">
+      <img src="/favicon.svg" alt="" width="34" height="34">
+      <span>Code<b>Arena</b></span>
+    </a>
+    <button type="button" class="menu" aria-controls="links" aria-expanded="false">
+      <span></span><span></span><span></span>
+      <em class="sr-only">Menu</em>
+    </button>
+    <nav id="links" aria-label="Main">
+      <a href="#/" data-nav="home">Home</a>
+      <a href="#/problems" data-nav="problems">Problems</a>
+      <a href="#/patterns" data-nav="patterns">Patterns</a>
+      <a href="#/companies" data-nav="companies">Companies</a>
+      <a href="#/dashboard" data-nav="dashboard">Dashboard</a>
+      <a href="#/arena" data-nav="arena" class="cta">Code Arena</a>
+    </nav>
   </header>
 
-  <main class="layout">
-    <nav class="panel problems" aria-label="Problems">
-      <h2>Problems</h2>
-      <ul id="problem-list"></ul>
-    </nav>
+  <main id="view" tabindex="-1"></main>
 
-    <article class="panel statement">
-      <h2 id="title">Loading…</h2>
-      <p class="limits" id="limits"></p>
-      <p class="text" id="statement"></p>
-      <div id="samples"></div>
-    </article>
+  <footer class="footer">
+    <p>Question lists come from
+      <a href="https://github.com/liquidslr/leetcode-company-wise-problems" target="_blank" rel="noopener">liquidslr/leetcode-company-wise-problems</a>
+      and the pattern list from
+      <a href="https://github.com/Chanda-Abdul/Several-Coding-Patterns-for-Solving-Data-Structures-and-Algorithms-Problems-during-Interviews" target="_blank" rel="noopener">Chanda-Abdul's coding patterns</a>.</p>
+    <p>Not affiliated with LeetCode or any company listed. Problem statements stay on LeetCode. Your progress is saved only in this browser.</p>
+  </footer>
 
-    <section class="work" aria-label="Your solution">
-      <div class="panel">
-        <div class="toolbar">
-          <label for="language">Language</label>
-          <select id="language">
-            <option value="python">Python</option>
-            <option value="cpp">C++</option>
-          </select>
-          <button type="button" id="reset" class="ghost">Reset code</button>
-        </div>
-        <div class="editor">
-          <pre id="gutter" aria-hidden="true">1</pre>
-          <textarea id="code" aria-label="Source code" aria-describedby="keys"
-            spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off"></textarea>
-        </div>
-        <div class="toolbar">
-          <small id="keys">Ctrl+Enter submits. Press Esc, then Tab, to leave the editor.</small>
-          <button type="button" id="submit" disabled>Submit</button>
-        </div>
-      </div>
-
-      <div class="panel" id="result" aria-live="polite">
-        <h2>Verdict</h2>
-        <p class="verdict" id="verdict">Not submitted yet</p>
-        <p id="detail"></p>
-        <pre id="message" hidden></pre>
-      </div>
-
-      <div class="panel">
-        <h2>This session</h2>
-        <ol id="history"></ol>
-      </div>
-    </section>
-  </main>
-
-  <noscript><p class="noscript">CodeArena needs JavaScript.</p></noscript>
+  <noscript><p class="notice">CodeArena needs JavaScript.</p></noscript>
 </body>
 </html>
