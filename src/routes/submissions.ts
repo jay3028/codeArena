@@ -34,7 +34,7 @@ submissionsRouter.post("/", limitSubmits, express.json({ limit: "200kb" }), asyn
 
   // Soft cap: requests arriving together can pass it by a few.
   const backlog = await pool.query<{ count: number }>(
-    "SELECT count(*)::int AS count FROM submissions WHERE status <> 'DONE'",
+    "SELECT count(*)::int AS count FROM submissions WHERE status IN ('PENDING', 'RUNNING')",
   );
   if (backlog.rows[0]!.count >= config.maxPendingSubmissions) {
     res.status(503).set("Retry-After", "30").json({ error: "The judge queue is full, try again later" });

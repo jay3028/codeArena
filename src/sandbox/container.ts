@@ -10,9 +10,12 @@ export const SANDBOX_LABEL = "codearena.sandbox";
 
 // Time a docker management command may take before we treat Docker as broken.
 const DOCKER_COMMAND_TIMEOUT_MS = 30_000;
+// The measured duration includes starting the container (150-190 ms measured),
+// so a program is only over its limit beyond this extra time.
+const STARTUP_ALLOWANCE_MS = 500;
 // The kill timer also covers the time Docker takes to start the program, so it
-// gets a margin. The verdict uses the measured duration, not this timer.
-const KILL_MARGIN_MS = 2000;
+// gets a larger margin. The verdict uses the measured duration, not this timer.
+const KILL_MARGIN_MS = 2500;
 
 export interface Mount {
   source: string;
@@ -32,6 +35,8 @@ export interface ContainerOptions {
   fileSizeLimitMb: number;
   /** Cap on stdout and stderr combined. */
   outputLimitBytes: number;
+  /** At the cap, kill the command (default) or just drop the rest. */
+  killOnOutputLimit?: boolean;
 }
 
 export interface ContainerResult {
@@ -108,6 +113,11 @@ function startAndCapture(name: string, options: ContainerOptions) {
   }>((resolve, reject) => {
     const child = spawn("docker", ["start", "--attach", "--interactive", name], {
       windowsHide: true,
+      // `docker start --attach` forwards signals to the program. Off Windows, keep
+      // it out of the terminal's process group, so that Ctrl+C on the worker does
+      // not interrupt the program and turn into its verdict. (On Windows,
+      // windowsHide already separates it.)
+      detached: process.platform !== "win32",
     });
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
@@ -127,7 +137,7 @@ function startAndCapture(name: string, options: ContainerOptions) {
       const room = options.outputLimitBytes - captured;
       if (chunk.length > room && !outputExceeded) {
         outputExceeded = true;
-        kill();
+        if (options.killOnOutputLimit ?? true) kill();
       }
       if (room > 0) target.push(chunk.subarray(0, room));
       captured += Math.min(chunk.length, Math.max(room, 0));
@@ -181,7 +191,7 @@ export async function runInContainer(options: ContainerOptions): Promise<Contain
     }
 
     const durationMs = Math.max(0, Date.parse(state.FinishedAt) - Date.parse(state.StartedAt));
-    const timedOut = durationMs > options.timeLimitMs;
+    const timedOut = durationMs > options.timeLimitMs + STARTUP_ALLOWANCE_MS;
     // Killed by the timer before using its time: Docker was slow, not the program.
     if (output.killedForTime && !timedOut && state.ExitCode !== 0) {
       throw new Error(`Sandbox was too slow to start (program ran ${durationMs} ms)`);

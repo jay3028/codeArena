@@ -23,7 +23,9 @@ CREATE TABLE submissions (
   language    text        NOT NULL CHECK (language IN ('cpp', 'python')),
   source_code text        NOT NULL,
   status      text        NOT NULL DEFAULT 'PENDING'
-                          CHECK (status IN ('PENDING', 'RUNNING', 'DONE')),
+                          -- FAILED: the judge itself could not process it.
+                          CHECK (status IN ('PENDING', 'RUNNING', 'DONE', 'FAILED')),
+  attempts    integer     NOT NULL DEFAULT 0,
   verdict     text        CHECK (verdict IN (
                             'ACCEPTED',
                             'WRONG_ANSWER',

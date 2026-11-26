@@ -15,6 +15,7 @@
     "e2e:check": "tsx src/e2e-check.ts",
     "typecheck": "tsc --noEmit",
     "seed": "tsx src/seed.ts",
+    "db:migrate": "tsx src/migrate.ts",
     "judge": "tsx src/judge/cli.ts",
     "judge:check": "tsx src/judge/check.ts",
     "sandbox:demo": "tsx src/sandbox/demo.ts",

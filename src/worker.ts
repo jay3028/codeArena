@@ -1,4 +1,6 @@
 // The judge worker: a separate process from the API.
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { Worker } from "bullmq";
 import { config } from "./config.js";
 import { pool } from "./db.js";
@@ -6,9 +8,43 @@ import { judge } from "./judge/judge.js";
 import { loadJudgingData } from "./judge/load.js";
 import { connection, enqueue, jobId, queue, QUEUE_NAME, type SubmissionJob } from "./queue.js";
 import { sweepSandbox } from "./sandbox/cleanup.js";
-import type { Language } from "./sandbox/program.js";
+import { SANDBOX_IMAGES, type Language } from "./sandbox/program.js";
+
+const exec = promisify(execFile);
 
 const SWEEP_INTERVAL_MS = 15_000;
+// After this many failures of our own, a submission is given up as FAILED.
+const MAX_ATTEMPTS = 5;
+
+// True if Docker answers and has both images. While it is not, failures are the
+// machine's, not the submission's, and are not counted against it.
+async function sandboxAvailable(): Promise<boolean> {
+  try {
+    await exec("docker", ["image", "inspect", ...SANDBOX_IMAGES], {
+      timeout: 30_000,
+      windowsHide: true,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Records a failed attempt. Returns true if the submission has now been given up.
+async function recordFailure(id: number): Promise<boolean> {
+  const counted = (await sandboxAvailable()) ? 1 : 0;
+  const { rows } = await pool.query<{ status: string }>(
+    `UPDATE submissions
+        SET attempts = attempts + $2::int,
+            status = CASE WHEN attempts + $2::int >= $3::int THEN 'FAILED' ELSE 'PENDING' END,
+            message = CASE WHEN attempts + $2::int >= $3::int
+                           THEN 'The judge could not process this submission' END
+      WHERE id = $1 AND status = 'RUNNING'
+     RETURNING status`,
+    [id, counted, MAX_ATTEMPTS],
+  );
+  return rows[0]?.status === "FAILED";
+}
 
 async function judgeSubmission(id: number): Promise<void> {
   // Claim it. A RUNNING row is allowed: it is left over from a worker that died,
@@ -19,12 +55,12 @@ async function judgeSubmission(id: number): Promise<void> {
     source_code: string;
   }>(
     `UPDATE submissions SET status = 'RUNNING'
-      WHERE id = $1 AND status <> 'DONE'
+      WHERE id = $1 AND status IN ('PENDING', 'RUNNING')
      RETURNING problem_id, language, source_code`,
     [id],
   );
   const submission = rows[0];
-  if (!submission) return; // already judged, or deleted
+  if (!submission) return; // already finished, or deleted
 
   try {
     const data = await loadJudgingData(submission.problem_id);
@@ -34,7 +70,7 @@ async function judgeSubmission(id: number): Promise<void> {
     await pool.query(
       `UPDATE submissions
           SET status = 'DONE', verdict = $2, runtime_ms = $3, failed_test = $4, message = $5
-        WHERE id = $1 AND status <> 'DONE'`,
+        WHERE id = $1 AND status IN ('PENDING', 'RUNNING')`,
       [
         id,
         result.verdict,
@@ -47,9 +83,8 @@ async function judgeSubmission(id: number): Promise<void> {
     console.log(`Submission ${id}: ${result.verdict}`);
   } catch (error) {
     // Our failure, not the user's: no verdict, so it can be judged again.
-    await pool
-      .query(`UPDATE submissions SET status = 'PENDING' WHERE id = $1 AND status = 'RUNNING'`, [id])
-      .catch(() => {});
+    const gaveUp = await recordFailure(id).catch(() => false);
+    if (gaveUp) console.error(`Submission ${id}: given up after ${MAX_ATTEMPTS} failures`);
     throw error;
   }
 }
@@ -59,7 +94,7 @@ async function judgeSubmission(id: number): Promise<void> {
 async function sweep(): Promise<void> {
   const { rows } = await pool.query<{ id: number }>(
     `SELECT id FROM submissions
-      WHERE status <> 'DONE' AND created_at < now() - interval '10 seconds'
+      WHERE status IN ('PENDING', 'RUNNING') AND created_at < now() - interval '10 seconds'
       ORDER BY id`,
   );
   for (const { id } of rows) {
@@ -93,28 +128,34 @@ async function cleanUp(): Promise<void> {
   }
 }
 
-let sweeping = false;
-async function runSweep(): Promise<void> {
-  if (sweeping) return;
-  sweeping = true;
-  try {
-    // Separately, so that Redis being down does not stop the cleanup.
-    for (const task of [cleanUp, sweep]) {
-      await task().catch((error: Error) => console.error("Sweep failed:", error.message));
+// Runs a task now and then regularly, never twice at once. Each task has its own
+// schedule, so one that is stuck (the queue sweep, while Redis is down) does not
+// stop the other.
+function repeat(name: string, task: () => Promise<void>): NodeJS.Timeout {
+  let running = false;
+  const run = async () => {
+    if (running) return;
+    running = true;
+    try {
+      await task();
+    } catch (error) {
+      console.error(`${name} failed:`, error instanceof Error ? error.message : error);
+    } finally {
+      running = false;
     }
-  } finally {
-    sweeping = false;
-  }
+  };
+  void run();
+  return setInterval(run, SWEEP_INTERVAL_MS);
 }
-const sweepTimer = setInterval(runSweep, SWEEP_INTERVAL_MS);
-void runSweep();
+
+const timers = [repeat("Cleanup", cleanUp), repeat("Queue sweep", sweep)];
 
 let stopping = false;
 async function stop(): Promise<void> {
   if (stopping) process.exit(1); // second Ctrl+C: stop now
   stopping = true;
   console.log("Finishing current jobs...");
-  clearInterval(sweepTimer);
+  timers.forEach(clearInterval);
   await worker.close();
   await queue.close();
   await pool.end();

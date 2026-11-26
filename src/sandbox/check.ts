@@ -52,6 +52,17 @@ const cases: Case[] = [
     expect: (r) => r.timedOut && r.durationMs < 4000,
   },
   {
+    name: "a program just inside its time limit is not timed out",
+    body: `#include <chrono>
+int main() { auto s = std::chrono::steady_clock::now(); while (std::chrono::steady_clock::now() - s < std::chrono::milliseconds(1950)) {} puts("done"); }`,
+    expect: (r) => !r.timedOut && r.stdout === "done\n",
+  },
+  {
+    name: "a program well over its time limit is timed out",
+    body: `int main() { usleep(2800 * 1000); puts("done"); }`,
+    expect: (r) => r.timedOut,
+  },
+  {
     name: "memory limit kills a large allocation",
     // volatile stops the compiler from removing the unused allocation.
     body: `int main() { size_t n = 512u << 20; volatile char* p = (char*)malloc(n); if (!p) return 1; for (size_t i = 0; i < n; i += 4096) p[i] = 1; printf("%d\\n", p[0]); }`,
@@ -70,8 +81,9 @@ const cases: Case[] = [
   },
   {
     name: "filesystem is read-only apart from /tmp",
-    body: `int main() { const char* paths[] = {"/x", "/etc/x", "/app/x", "/dev/shm/x", "/tmp/x"}; for (const char* p : paths) putchar(fopen(p, "w") ? 'w' : '-'); }`,
-    expect: (r) => r.stdout === "----w",
+    body: `int main() { const char* paths[] = {"/x", "/etc/x", "/app/x", "/dev/shm/x", "/var/tmp/x", "/tmp/x"}; for (const char* p : paths) putchar(fopen(p, "w") ? 'w' : '-'); }`,
+    // /var/tmp is writable by anyone in the image, so only --read-only blocks it.
+    expect: (r) => r.stdout === "-----w",
   },
   {
     name: "runs as an unprivileged user and cannot see the source",
@@ -112,6 +124,22 @@ for (const test of cases) {
     });
   });
 }
+
+const noisy =
+  Array.from({ length: 200 }, (_, i) => `#warning note ${i} ${"x".repeat(80)}\n`).join("") +
+  "#include <regex>\nint main() { std::regex r(\"a+\"); }\n";
+await withProgram("cpp", noisy, async (compiled) => {
+  report("many compiler warnings do not reject a valid program", compiled.ok, compiled);
+});
+
+const manyErrors = "int main() {\n" + "  undeclared_name_that_is_long_enough();\n".repeat(500) + "}\n";
+await withProgram("cpp", manyErrors, async (compiled) => {
+  report(
+    "a very long error message is cut short",
+    !compiled.ok && compiled.message.includes("error") && compiled.message.length <= 16 * 1024,
+    compiled,
+  );
+});
 
 await withProgram("cpp", "int main( {", async (compiled) => {
   report("syntax error returns the compiler message", !compiled.ok && compiled.message.includes("error"), compiled);

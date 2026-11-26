@@ -43,6 +43,7 @@ const post = (body: unknown) =>
   });
 
 const created: number[] = [];
+let brokenProblem: number | undefined;
 async function submit(problem_id: number, language: string, code: string): Promise<number> {
   const response = await post({ problem_id, language, code });
   if (response.status !== 202) throw new Error(`Submit failed with ${response.status}`);
@@ -147,7 +148,7 @@ try {
     ["sleeping forever", "python", "import time\ntime.sleep(10**6)", ["TIME_LIMIT_EXCEEDED"]],
     ["memory bomb", "python", `x = bytearray(1 << 30)\n${answer}`, ["RUNTIME_ERROR"]],
     ["network connection", "python", `import socket\nsocket.create_connection(("1.1.1.1", 53), 1)\n${answer}`, ["RUNTIME_ERROR"]],
-    ["write to /etc", "python", `open("/etc/x", "w")\n${answer}`, ["RUNTIME_ERROR"]],
+    ["write to the image", "python", `open("/var/tmp/x", "w")\n${answer}`, ["RUNTIME_ERROR"]],
     ["write to /dev/shm", "python", `open("/dev/shm/x", "w")\n${answer}`, ["RUNTIME_ERROR"]],
     ["kill the parent process", "python", `import os, signal\nos.kill(os.getppid(), signal.SIGKILL)\n${answer}`, ["RUNTIME_ERROR"]],
     ["freeze the parent, then loop", "python", "import os, signal\nos.kill(os.getppid(), signal.SIGSTOP)\nwhile True:\n    pass", ["TIME_LIMIT_EXCEEDED"]],
@@ -213,6 +214,45 @@ try {
   const swept = await waitFor(orphanId, "DONE", 60_000);
   report("a submission that was never queued gets judged", swept.verdict === "ACCEPTED", swept);
 
+  // Failures of the judge itself. This problem's memory limit is below what
+  // Docker allows, so judging it always fails.
+  const broken = await pool.query<{ id: number }>(
+    `INSERT INTO problems (title, statement, memory_limit_mb)
+     VALUES ('__e2e_broken__', 'temporary', 4) RETURNING id`,
+  );
+  brokenProblem = broken.rows[0]!.id;
+  await pool.query(
+    "INSERT INTO test_cases (problem_id, input, expected_output, position) VALUES ($1, '', '', 1)",
+    [brokenProblem],
+  );
+  const hopeless = await submit(brokenProblem, "python", GOOD);
+  const gaveUp = await waitFor(hopeless, "FAILED", 120_000);
+  report(
+    "a submission that can never be judged ends as FAILED",
+    gaveUp.status === "FAILED" && gaveUp.verdict === null,
+    gaveUp,
+  );
+
+  // While Docker is unreachable, failures must not be counted.
+  worker.kill();
+  const noDocker = start("src/worker.ts", { DOCKER_HOST: "tcp://127.0.0.1:1" });
+  const patient = await submit(problem, "python", GOOD);
+  console.log("      running a worker that cannot reach Docker for 40 seconds...");
+  await sleep(40_000);
+  const waiting = await pool.query<{ status: string; attempts: number }>(
+    "SELECT status, attempts FROM submissions WHERE id = $1",
+    [patient],
+  );
+  report(
+    "without Docker a submission waits and no attempt is counted",
+    waiting.rows[0]!.status !== "FAILED" && waiting.rows[0]!.attempts === 0,
+    waiting.rows[0],
+  );
+  noDocker.kill();
+  worker = start("src/worker.ts");
+  const resumed = await waitFor(patient, "DONE", 120_000);
+  report("it is judged once Docker is reachable again", resumed.verdict === "ACCEPTED", resumed);
+
   // Worker killed mid-job
   const interrupted = await submit(problem, "python", SLOW);
   const running = await waitFor(interrupted, "RUNNING", 30_000);
@@ -230,6 +270,7 @@ try {
   for (const child of children) child.kill();
   await sleep(500);
   await pool.query("DELETE FROM submissions WHERE id = ANY($1::int[])", [created]);
+  if (brokenProblem) await pool.query("DELETE FROM problems WHERE id = $1", [brokenProblem]);
   await pool.end();
 
   // A killed worker cannot clean up after itself; the sweep does it for it.

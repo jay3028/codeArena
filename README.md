@@ -89,8 +89,14 @@ only to a small `/tmp` that is destroyed with the container, and the compile ste
 also to the folder that receives the binary.
 
 Known limits: containers share the host kernel, so this is for local use only.
-Run time is taken from Docker's start and finish timestamps, so it includes a
-little container overhead.
+Run time is taken from Docker's start and finish timestamps, so it includes
+container overhead (150 to 190 ms measured). A program is therefore timed out
+only when it passes its limit by more than 500 ms, which means one that runs
+slightly over its limit can still pass. An accepted `runtime_ms` can be a little
+above the limit.
+
+Ctrl+C on the worker was tested on Windows. The protection for Linux and macOS
+has not been tested.
 
 ## Judging
 
@@ -127,7 +133,9 @@ returned, because it could print hidden test input there.
 ## Queue and worker
 
 The worker judges two submissions at a time; set `WORKER_CONCURRENCY` to change
-that. `status` goes from `PENDING` to `RUNNING` to `DONE`.
+that. `status` goes from `PENDING` to `RUNNING` to `DONE`. If the judge itself fails
+on a submission 5 times, it becomes `FAILED`, with no verdict. Failures while
+Docker or a sandbox image is unavailable are not counted.
 
 Every 15 seconds the worker queues again any unfinished submission that has no
 job. That covers Redis being down at submit time and jobs that failed for
@@ -178,8 +186,15 @@ as gVisor or a microVM, plus authentication.
 
 ## Schema changes
 
-`db/schema.sql` runs only when the database volume is first created. To apply a
-change, recreate the volume. **This deletes all local data.**
+`db/schema.sql` runs only when the database volume is first created. Changes for
+an existing database are in `db/migrations`. Apply them with:
+
+```powershell
+npm run db:migrate
+```
+
+To start again from nothing instead, recreate the volume. **This deletes all
+local data.**
 
 ```powershell
 docker compose down -v

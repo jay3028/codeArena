@@ -11,6 +11,8 @@ export type Language = "cpp" | "python";
 const CPP_IMAGE = "gcc:14";
 const PYTHON_IMAGE = "python:3.13-slim";
 
+export const SANDBOX_IMAGES = [CPP_IMAGE, PYTHON_IMAGE];
+
 export interface RunLimits {
   timeLimitMs: number;
   memoryLimitMb: number;
@@ -49,7 +51,8 @@ function runner(root: string, image: string, command: string[], mounts: Mount[])
 async function compileCpp(root: string, sourceDir: string, outputDir: string): Promise<PrepareResult> {
   const compiled = await runInContainer({
     image: CPP_IMAGE,
-    command: ["g++", "-O2", "-std=c++17", "-o", "/out/main", "/src/main.cpp"],
+    // -w: warnings do not matter here and would crowd the errors out of the message.
+    command: ["g++", "-w", "-O2", "-std=c++17", "-o", "/out/main", "/src/main.cpp"],
     mounts: [
       { source: sourceDir, target: "/src", readOnly: true },
       { source: outputDir, target: "/out", readOnly: false },
@@ -59,6 +62,8 @@ async function compileCpp(root: string, sourceDir: string, outputDir: string): P
     tmpfsMb: 128,
     fileSizeLimitMb: 64,
     outputLimitBytes: 16 * 1024,
+    // A long error message is cut short; it must not stop the compiler.
+    killOnOutputLimit: false,
   });
 
   if (compiled.exitCode !== 0 || compiled.timedOut) {

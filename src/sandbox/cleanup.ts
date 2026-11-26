@@ -23,10 +23,14 @@ async function docker(args: string[]): Promise<string> {
 async function sweepContainers(maxAgeMs: number): Promise<number> {
   const ids = await docker(["ps", "--all", "--quiet", "--filter", `label=${SANDBOX_LABEL}`]);
   let removed = 0;
+  if (!ids) return removed;
+  // Docker's clock, not ours: its virtual machine can drift from the host's.
+  const now = Date.parse(await docker(["info", "--format", "{{.SystemTime}}"]));
+  if (Number.isNaN(now)) throw new Error("Could not read Docker's clock");
   for (const id of ids.split("\n").filter(Boolean)) {
     try {
       const created = Date.parse(await docker(["inspect", "--format", "{{.Created}}", id]));
-      if (Date.now() - created < maxAgeMs) continue;
+      if (now - created < maxAgeMs) continue;
       await docker(["rm", "--force", id]);
       removed++;
     } catch {
