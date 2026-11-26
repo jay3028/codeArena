@@ -11,6 +11,8 @@ It is meant to run on your own machine. There are no user accounts, and it is
 
 ## Features
 
+- A DSA Learning Lab: lessons with step-by-step visualizations, code in four
+  languages, dry runs and quizzes
 - Problems from public company lists, with search and filters by difficulty,
   topic and status; titles open on LeetCode
 - 16 coding patterns, each with a short guide and example problems
@@ -23,6 +25,34 @@ It is meant to run on your own machine. There are no user accounts, and it is
 Built with Node.js, TypeScript, Express, PostgreSQL, Redis with BullMQ, and
 Docker. The web pages are plain HTML, CSS and JavaScript modules with no build
 step. Fonts come from Google Fonts.
+
+## Learning Lab
+
+Each lesson runs its algorithm on your input and keeps every state, so you can
+play, pause and step both ways while the matching line of C++, Java, Python or
+JavaScript is highlighted.
+
+**Ready now:** Binary Search, Bubble Sort, Reverse a Linked List, Valid
+Parentheses, Inorder Traversal, Breadth-First Search and Climbing Stairs. The 26
+module curriculum lists the other topics as "Planned": they are not written yet.
+There is no code playground for the lessons and no AI tutor yet.
+
+```powershell
+npm run lab:check
+```
+
+The check compares each visualization with an independently computed answer, and
+compiles and runs every listing in all four languages on several inputs. It needs
+Docker with `gcc:14`, `python:3.13-slim` and:
+
+```powershell
+docker pull eclipse-temurin:21-jdk-alpine
+```
+
+To add a lesson, write a file like the others in `public/js/lab/lessons/`, add
+it to `public/js/lab/curriculum.js`, and give `scripts/lab-check.mjs` a random
+input for it. Mark the code lines a step refers to with `//@label` or
+`#@label`.
 
 ## Question data
 
@@ -228,6 +258,8 @@ Most of that time is creating and removing a container for every test.
 | Address | Page |
 | --- | --- |
 | `#/` | Home: statistics, categories, patterns, companies, progress |
+| `#/learn`, `#/learn/<lesson>` | Learning Lab and lessons |
+| `#/roadmaps/<name>`, `#/roadmaps/company/<name>` | Study roadmaps |
 | `#/problems`, `#/category/<name>` | Problem lists |
 | `#/patterns` | Pattern guides |
 | `#/companies`, `#/company/<name>` | Company question lists |

@@ -5,9 +5,15 @@ import { home } from "./views/home.js";
 import * as library from "./views/library.js";
 import { dashboardPage } from "./views/dashboard.js";
 import { arena } from "./views/arena.js";
+import { learn, roadmaps, companyRoadmap } from "./views/learn.js";
+import { lessonPage } from "./views/lesson.js";
 
 const ROUTES = [
   [/^\/$/, home, "home", "The ultimate DSA arena"],
+  [/^\/learn$/, learn, "learn", "Learning lab"],
+  [/^\/learn\/(?<id>[a-z-]+)$/, lessonPage, "learn", "Lesson"],
+  [/^\/roadmaps(?:\/(?<id>[a-z]+))?$/, roadmaps, "learn", "Roadmaps"],
+  [/^\/roadmaps\/company(?:\/(?<company>[a-z0-9-]+))?$/, companyRoadmap, "learn", "Company roadmap"],
   [/^\/problems$/, library.problems, "problems", "Problems"],
   [/^\/category\/(?<id>[a-z-]+)$/, library.category, "problems", "Category"],
   [/^\/patterns(?:\/(?<id>\d+))?$/, library.patterns, "patterns", "Patterns"],

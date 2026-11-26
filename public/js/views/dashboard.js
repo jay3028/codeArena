@@ -4,6 +4,7 @@ import * as data from "../data.js";
 import * as store from "../store.js";
 import { CATEGORIES, inCategory } from "../categories.js";
 import { difficultyCounts, level, meter, solvedCount } from "../components.js";
+import { LESSONS, lessonById } from "../lab/curriculum.js";
 
 const panel = (title, size, ...children) =>
   h("div", { class: `frame pad ${size}` }, h("h3", { text: title }), ...children);
@@ -16,7 +17,7 @@ function ring(label, tone, done, total) {
   return h("div", null,
     svg("svg", { viewBox: "0 0 100 100", role: "img", "aria-label": `${label}: ${done} of ${total} solved` },
       svg("circle", { class: "track", cx: 50, cy: 50, r: 42, fill: "none", "stroke-width": 8 }),
-      arc && svg("circle", { class: tone, cx: 50, cy: 50, r: 42, fill: "none", "stroke-width": 8, "stroke-linecap": "round", "stroke-dasharray": `${arc} ${length}`, transform: "rotate(-90 50 50)" }),
+      arc > 0 && svg("circle", { class: tone, cx: 50, cy: 50, r: 42, fill: "none", "stroke-width": 8, "stroke-linecap": "round", "stroke-dasharray": `${arc} ${length}`, transform: "rotate(-90 50 50)" }),
       svg("text", { x: 50, y: 55, "text-anchor": "middle" }, number(done))),
     h("span", { text: label }),
     h("span", { text: `of ${number(total)}` }));
@@ -53,8 +54,7 @@ function activity(times) {
   });
 
   // A streak may still be alive if nothing has been solved yet today.
-  let streak = 0;
-  for (let n = perDay.has(store.dayOf(today)) ? 0 : 1; perDay.has(store.dayOf(daysAgo(n))); n++) streak++;
+  const streak = streakOf(new Set(perDay.keys()));
   const recent = Array.from({ length: 30 }, (_, n) => perDay.get(store.dayOf(daysAgo(n))) ?? 0)
     .reduce((a, b) => a + b, 0);
 
@@ -63,6 +63,41 @@ function activity(times) {
     h("div", { class: "heat", role: "img", "aria-label": `Problems solved per day over the last 12 weeks. ${recent} in the last 30 days.` }, cells),
     h("div", { class: "heat-key" }, "Less", ["", "l1", "l2", "l3", "l4"].map((c) => h("i", { class: c })), "More"),
   ];
+}
+
+/** Consecutive days ending today, or yesterday if today is still empty. */
+function streakOf(days) {
+  const ago = (n) => {
+    const d = new Date();
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() - n);
+    return store.dayOf(d);
+  };
+  let streak = 0;
+  for (let n = days.has(ago(0)) ? 0 : 1; days.has(ago(n)); n++) streak++;
+  return streak;
+}
+
+function learning() {
+  const studied = LESSONS.filter((l) => store.lesson(l.id).opened);
+  const quizzed = LESSONS.filter((l) => store.lesson(l.id).quiz !== undefined);
+  const weak = quizzed.filter((l) => store.lesson(l.id).quiz < store.PASS_MARK);
+  const average = quizzed.length
+    ? Math.round((100 * quizzed.reduce((sum, l) => sum + store.lesson(l.id).quiz, 0)) / quizzed.length)
+    : null;
+  const resume = lessonById(store.lastLesson());
+  const days = streakOf(new Set(store.studyDays()));
+
+  return panel("Learning", "",
+    h("div", { class: "bars" },
+      meter(studied.length, LESSONS.length, "Algorithms studied"),
+      meter(LESSONS.filter((l) => store.lesson(l.id).visualized).length, LESSONS.length, "Visualizations completed"),
+      meter(LESSONS.filter((l) => store.isLessonDone(l.id)).length, LESSONS.length, "Lessons completed")),
+    h("p", { class: "muted", text: `Quiz average: ${average === null ? "no quiz taken yet" : `${average}%`} · learning streak ${days} ${days === 1 ? "day" : "days"}` }),
+    weak.length
+      ? h("p", null, "Weak topics: ", weak.map((l, i) => [i ? ", " : "", h("a", { href: `#/learn/${l.id}`, text: l.title })]))
+      : null,
+    h("p", null, h("a", { class: "btn small", href: resume ? `#/learn/${resume.id}` : "#/learn", text: resume ? `Resume ${resume.title}` : "Start learning" })));
 }
 
 function linkList(entries, bySlug, empty) {
@@ -133,6 +168,7 @@ export async function dashboard(ctx, loaded, { compact = false } = {}) {
       total, levels, companyPanel, days,
       panel("Recently solved", "half", linkList(solved, bySlug, "Nothing solved yet.")),
       topics,
+      learning(),
       panel("Bookmarked problems", "",
         linkList(marks, bySlug, "No bookmarks yet. Use the star beside a problem."),
         marks.length > 8 && h("p", null, h("a", { href: "#/problems?status=bookmarked", text: `See all ${marks.length} bookmarks` }))));

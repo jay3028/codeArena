@@ -3,6 +3,7 @@ import * as data from "../data.js";
 import * as store from "../store.js";
 import { categoryGrid, companyCard, patternExplorer, sectionHead } from "../components.js";
 import { dashboard } from "./dashboard.js";
+import { LESSONS, MODULES } from "../lab/curriculum.js";
 
 function heroImage() {
   const image = h("img", {
@@ -106,6 +107,11 @@ export async function home(_params, ctx) {
             stat("#/patterns", patterns.length, "DSA patterns"),
             stat("#/companies", companies.length, "Companies covered"),
             solvedStat)),
+        h("section", { class: "section reveal" },
+          sectionHead("Learn it by watching it",
+            `The Learning Lab steps through real algorithms: ${LESSONS.length} lessons ready, across a ${MODULES.length}-module curriculum.`,
+            h("a", { class: "btn", href: "#/learn", text: "Open the lab" })),
+          h("div", { class: "chips" }, LESSONS.map((l) => h("a", { class: "chip", href: `#/learn/${l.id}`, text: l.title })))),
         h("section", { class: "section reveal" },
           sectionHead("Enter the DSA arena", "Pick a battleground. A problem can belong to more than one."),
           categoryGrid(problems)),

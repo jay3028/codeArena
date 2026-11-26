@@ -17,6 +17,7 @@
     "seed": "tsx src/seed.ts",
     "db:migrate": "tsx src/migrate.ts",
     "data:import": "tsx src/data/import.ts",
+    "lab:check": "node scripts/lab-check.mjs",
     "judge": "tsx src/judge/cli.ts",
     "judge:check": "tsx src/judge/check.ts",
     "sandbox:demo": "tsx src/sandbox/demo.ts",

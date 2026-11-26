@@ -26,7 +26,7 @@ const progressFor = (ctx, problems) => {
 export async function problems(params, ctx) {
   const [{ problems: all }] = await Promise.all([data.catalog(), data.companies()]);
   return page("All problems", "Every problem in the imported data. Titles open on LeetCode.",
-    problemExplorer(ctx, { problems: all, status: params.status ?? "all" }));
+    problemExplorer(ctx, { problems: all, status: params.status ?? "all", topic: params.topic ?? "all" }));
 }
 
 export async function category(params, ctx) {

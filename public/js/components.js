@@ -120,8 +120,8 @@ const askedBy = (p) => (p.companies ? `${p.companies} ${p.companies === 1 ? "com
  * A searchable, filterable list of problems.
  * `frequency` (problem to number) is given on company pages.
  */
-export function problemExplorer(ctx, { problems, frequency = null, status = "all" }) {
-  const filters = { text: "", difficulty: "all", status, topic: "all", sort: "popular" };
+export function problemExplorer(ctx, { problems, frequency = null, status = "all", topic = "all" }) {
+  const filters = { text: "", difficulty: "all", status, topic, sort: "popular" };
   let source = problems;
   let frequencies = frequency;
   let shown = PAGE;

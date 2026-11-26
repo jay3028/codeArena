@@ -14,6 +14,9 @@ function read() {
     solved: saved?.solved ?? {},
     bookmarks: saved?.bookmarks ?? {},
     arena: saved?.arena ?? {},
+    lessons: saved?.lessons ?? {},
+    days: saved?.days ?? {},
+    last: saved?.last ?? null,
   };
 }
 
@@ -64,6 +67,50 @@ export function markArenaSolved(id) {
   save();
 }
 export const arenaSolved = () => newestFirst(state.arena);
+
+// ---- lessons ----
+
+export const lesson = (id) => (Object.hasOwn(state.lessons, id) ? state.lessons[id] : {});
+
+function updateLesson(id, changes) {
+  state.lessons[id] = { ...lesson(id), ...changes };
+  state.days[dayOf(Date.now())] = true;
+}
+
+export function openLesson(id) {
+  updateLesson(id, { opened: Date.now() });
+  state.last = id;
+  save();
+}
+
+export function markVisualized(id) {
+  if (lesson(id).visualized) return;
+  updateLesson(id, { visualized: Date.now() });
+  save();
+}
+
+/** Keeps the best score, as a fraction of 1. */
+export function saveQuiz(id, score) {
+  updateLesson(id, { quiz: Math.max(score, lesson(id).quiz ?? 0) });
+  save();
+}
+
+/** Where to resume. Written on every step, so it does not notify listeners. */
+export function savePosition(id, position) {
+  updateLesson(id, { position });
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    // Only the resume position is lost.
+  }
+}
+
+export const lastLesson = () => state.last;
+export const studyDays = () => Object.keys(state.days);
+
+/** Watched to the end and at least 4 of 5 in the quiz. */
+export const PASS_MARK = 0.8;
+export const isLessonDone = (id) => Boolean(lesson(id).visualized) && (lesson(id).quiz ?? 0) >= PASS_MARK;
 
 /** The day in this computer's time zone, as YYYY-MM-DD. */
 export function dayOf(time) {
