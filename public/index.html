@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CodeArena</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <img src="/favicon.svg" alt="" width="34" height="34">
+    <h1>Code<span>Arena</span></h1>
+    <p>Write it. Run it. Get a verdict.</p>
+  </header>
+
+  <main class="layout">
+    <nav class="panel problems" aria-label="Problems">
+      <h2>Problems</h2>
+      <ul id="problem-list"></ul>
+    </nav>
+
+    <article class="panel statement">
+      <h2 id="title">Loading…</h2>
+      <p class="limits" id="limits"></p>
+      <p class="text" id="statement"></p>
+      <div id="samples"></div>
+    </article>
+
+    <section class="work" aria-label="Your solution">
+      <div class="panel">
+        <div class="toolbar">
+          <label for="language">Language</label>
+          <select id="language">
+            <option value="python">Python</option>
+            <option value="cpp">C++</option>
+          </select>
+          <button type="button" id="reset" class="ghost">Reset code</button>
+        </div>
+        <div class="editor">
+          <pre id="gutter" aria-hidden="true">1</pre>
+          <textarea id="code" aria-label="Source code" aria-describedby="keys"
+            spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off"></textarea>
+        </div>
+        <div class="toolbar">
+          <small id="keys">Ctrl+Enter submits. Press Esc, then Tab, to leave the editor.</small>
+          <button type="button" id="submit" disabled>Submit</button>
+        </div>
+      </div>
+
+      <div class="panel" id="result" aria-live="polite">
+        <h2>Verdict</h2>
+        <p class="verdict" id="verdict">Not submitted yet</p>
+        <p id="detail"></p>
+        <pre id="message" hidden></pre>
+      </div>
+
+      <div class="panel">
+        <h2>This session</h2>
+        <ol id="history"></ol>
+      </div>
+    </section>
+  </main>
+
+  <noscript><p class="noscript">CodeArena needs JavaScript.</p></noscript>
+</body>
+</html>

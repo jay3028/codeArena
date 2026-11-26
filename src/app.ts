@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import express, { type ErrorRequestHandler } from "express";
 import { problemsRouter } from "./routes/problems.js";
 import { submissionsRouter } from "./routes/submissions.js";
@@ -5,6 +6,21 @@ import { submissionsRouter } from "./routes/submissions.js";
 export const app = express();
 
 app.disable("x-powered-by");
+
+// The web page. Found from this file, so it works from src/ and from dist/.
+app.use(
+  express.static(fileURLToPath(new URL("../public", import.meta.url)), {
+    setHeaders: (res) => {
+      // Only our own files may load or run, and no other site may frame the page.
+      res.setHeader(
+        "Content-Security-Policy",
+        "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+      );
+      res.setHeader("X-Content-Type-Options", "nosniff");
+    },
+  }),
+);
+
 app.use("/problems", problemsRouter);
 app.use("/submissions", submissionsRouter);
 

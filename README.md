@@ -1,9 +1,9 @@
 # CodeArena
 
 An online judge that runs submitted C++ and Python code in a Docker sandbox.
-Currently at **Phase 6** (hardening): you can submit code to the API, a separate
-worker judges it in the sandbox, and you poll for the verdict. There is no web
-page or user account yet, and it is meant to run on your own machine only.
+Currently at **Phase 7** (web page): you can submit code to the API, a separate
+worker judges it in the sandbox, and you poll for the verdict. It has a web page
+but no user accounts, and it is meant to run on your own machine only.
 
 ## Run locally
 
@@ -25,7 +25,12 @@ Then start the worker in a second terminal. Without it, submissions stay
 npm run worker
 ```
 
-The API listens on `http://127.0.0.1:4000`.
+Open `http://127.0.0.1:4000` in a browser to pick a problem, write C++ or
+Python, submit it and see the verdict. The page is plain HTML, CSS and
+JavaScript in `public/`, with no build step. The editor has line numbers and
+auto-indent but no syntax highlighting.
+
+The API is on the same address:
 
 | Endpoint | Returns |
 | --- | --- |
