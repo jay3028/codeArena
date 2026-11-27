@@ -1,13 +1,18 @@
-// The local judge: write code, submit it, watch the verdict. Everything from the
-// server is shown as text: compiler messages are built from user code.
+// The coding workspace: read a problem, write code, run it on samples or your
+// own input, then submit it to the local judge. Everything from the server is
+// shown as text: compiler messages and program output are built from user code.
 import { h } from "../dom.js";
 import * as data from "../data.js";
 import * as store from "../store.js";
+import { createEditor } from "../workspace/editor.js";
+import { normalise } from "../workspace/editing.js";
+import { splitter, tabs } from "../workspace/layout.js";
 
 const STARTERS = {
   python: "# Read from standard input and print the answer.\n",
   cpp: "#include <iostream>\nusing namespace std;\n\nint main() {\n    \n}\n",
 };
+const LANGUAGE_NAMES = { python: "Python", cpp: "C++" };
 
 const VERDICTS = {
   ACCEPTED: ["Accepted", "good"],
@@ -25,9 +30,10 @@ function save(key, value) {
   try { localStorage.setItem(key, value); } catch { /* not important */ }
 }
 
-// Submissions of this visit, newest first. Kept here so that leaving the page
-// and coming back does not lose them.
+// Submissions of this visit, newest first, and each problem's last run. Kept
+// here so that leaving the page and coming back does not lose them.
 const history = [];
+const runs = new Map();
 let redraw = () => {};
 
 async function api(path, options) {
@@ -41,6 +47,13 @@ async function api(path, options) {
   if (!response.ok) throw new Error(body.error || `The server answered ${response.status}`);
   return body;
 }
+
+const send = (path, body) =>
+  api(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+// ---------- submissions ----------
 
 const finished = (entry) => entry.status === "DONE" || entry.status === "FAILED" || Boolean(entry.error);
 const waitingLong = (entry) => entry.status === "PENDING" && Date.now() - entry.sentAt > 15000;
@@ -59,9 +72,7 @@ function describe(entry) {
   return [label, "busy", waitingLong(entry) ? "Still waiting. Is `npm run worker` running?" : ""];
 }
 
-const pause = (ms) => new Promise((done) => setTimeout(done, ms));
-
-async function follow(entry) {
+async function followSubmission(entry) {
   const giveUpAt = Date.now() + 5 * 60000;
   while (!finished(entry)) {
     await pause(Date.now() - entry.sentAt < 20000 ? 800 : 2500);
@@ -78,43 +89,184 @@ async function follow(entry) {
   }
 }
 
+// ---------- runs ----------
+
+const runFinished = (run) => run.status === "DONE" || run.status === "FAILED" || Boolean(run.error);
+
+async function followRun(run) {
+  const giveUpAt = Date.now() + 90_000;
+  while (!runFinished(run)) {
+    await pause(Date.now() - run.sentAt < 10_000 ? 400 : 2000);
+    try {
+      Object.assign(run, await api(`/runs/${run.id}`));
+    } catch (error) {
+      if (Date.now() > giveUpAt) run.error = error.message;
+    }
+    if (!runFinished(run) && Date.now() > giveUpAt) {
+      run.error = "Gave up waiting. Is the worker running? One started before Run existed must be restarted.";
+    }
+    redraw();
+  }
+}
+
+const block = (title, text, empty = "(nothing)") =>
+  h("div", null, h("span", { text: title }), h("pre", { class: text ? false : "none", text: text || empty }));
+
+/** One input's outcome. `expected` is null for the user's own input. */
+function caseView(name, input, expected, result) {
+  let [label, tone] = ["Not run: an earlier input ran out of time", "warn"];
+  if (result) {
+    if (result.status === "TIME_LIMIT_EXCEEDED") [label, tone] = ["Time limit exceeded", "warn"];
+    else if (result.status === "RUNTIME_ERROR") [label, tone] = [`Runtime error: ${result.message}`, "bad"];
+    else if (expected === null) [label, tone] = ["Finished", "good"];
+    else if (normalise(result.stdout) === normalise(expected)) [label, tone] = ["✓ Matches the expected output", "good"];
+    else [label, tone] = ["✗ Different from the expected output", "bad"];
+  }
+  return h("section", { class: "case" },
+    h("h4", null, `${name} · `, h("b", { class: tone, text: label }), result ? ` · ${result.runtimeMs} ms` : null),
+    h("div", { class: expected === null ? "case-grid two" : "case-grid" },
+      block("Input", input),
+      expected === null ? null : block("Expected", expected),
+      result ? block("Your output", result.stdout) : null),
+    result?.stderr ? block("Error output", result.stderr) : null,
+    result?.truncated ? h("p", { class: "muted", text: "Long output was cut short." }) : null);
+}
+
+function runView(run) {
+  if (!run) return [h("p", { class: "muted", text: "Press Run to see what your code prints." })];
+  if (run.error) return [h("p", { class: "bad", text: run.error })];
+  if (run.status === "FAILED") return [h("p", { class: "warn", text: "The code could not be run. Try again." })];
+  if (run.status !== "DONE") {
+    const slow = Date.now() - run.sentAt > 8000;
+    return [
+      h("p", { class: "busy", text: run.status === "RUNNING" ? "Running…" : "Waiting for the worker…" }),
+      slow ? h("p", { class: "muted", text: "Still waiting. Is `npm run worker` running? One started before Run existed must be restarted." }) : null,
+    ];
+  }
+  if (run.compileError !== undefined) {
+    return [h("p", { class: "warn", text: "Compilation error" }), h("pre", { class: "compiler", text: run.compileError })];
+  }
+  return run.cases.length || run.inputs.length
+    ? run.inputs.map((input, i) =>
+        caseView(
+          run.expected ? `Sample ${i + 1}` : "Your input",
+          input,
+          run.expected ? run.expected[i] : null,
+          run.cases[i]))
+    : [];
+}
+
+// ---------- the page ----------
+
 export async function arena(params, ctx) {
   const problems = await data.arenaProblems();
   if (!problems.length) throw new Error("There are no problems yet. Run `npm run seed`.");
   const wanted = Number(params.id);
-  const id = problems.some((p) => p.id === wanted) ? wanted : problems[0].id;
+  const index = Math.max(0, problems.findIndex((p) => p.id === wanted));
+  const id = problems[index].id;
   const problem = await api(`/problems/${id}`);
 
   let sending = false;
+  let startingRun = false;
+  let inputMode = "samples";
 
-  const language = h("select", { id: "language", "aria-label": "Language" },
-    h("option", { value: "python", text: "Python" }), h("option", { value: "cpp", text: "C++" }));
+  // ----- header -----
+  const picker = h("select", { "aria-label": "Problem" },
+    problems.map((p) => h("option", { value: p.id, text: p.title })));
+  picker.value = String(id);
+  picker.addEventListener("change", () => (location.hash = `#/arena/${picker.value}`));
+  const move = (step, text) => {
+    const target = problems[index + step];
+    return h("button", { type: "button", class: "btn ghost small", text, disabled: !target, onclick: () => (location.hash = `#/arena/${target.id}`) });
+  };
+  const solvedTag = h("span", { class: "tag" });
+
+  // ----- editor -----
+  const language = h("select", { "aria-label": "Language" },
+    Object.entries(LANGUAGE_NAMES).map(([value, text]) => h("option", { value, text })));
   if (Object.hasOwn(STARTERS, load("language") ?? "")) language.value = load("language");
+  const draftKey = () => `draft:${id}:${language.value}`;
 
-  const gutter = h("pre", { "aria-hidden": "true" });
-  const code = h("textarea", { id: "code", "aria-label": "Source code", "aria-describedby": "keys", spellcheck: "false", autocomplete: "off", autocapitalize: "off", wrap: "off" });
+  const editor = createEditor({
+    label: "Source code",
+    describedBy: "keys",
+    onInput: (text) => save(draftKey(), text),
+    onSubmit: () => submit(),
+    onRun: () => startRun(),
+  });
+  const loadDraft = () => editor.load(load(draftKey()) ?? STARTERS[language.value], language.value);
+  language.addEventListener("change", () => {
+    save("language", language.value);
+    loadDraft();
+  });
   const reset = h("button", { type: "button", class: "btn ghost small end", text: "Reset code" });
-  const submitButton = h("button", { type: "button", class: "btn end", text: "Submit" });
+  reset.addEventListener("click", () => {
+    if (!confirm("Replace your code with the starting template?")) return;
+    save(draftKey(), STARTERS[language.value]);
+    loadDraft();
+  });
+
+  // ----- input -----
+  const custom = h("textarea", { class: "custom-input", "aria-label": "Your own input", spellcheck: "false", placeholder: "Type the input your program should read" });
+  custom.value = load(`input:${id}`) ?? problem.samples[0]?.input ?? "";
+  custom.addEventListener("input", () => save(`input:${id}`, custom.value));
+  custom.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
+    event.preventDefault();
+    if (event.shiftKey) startRun();
+    else submit();
+  });
+  const sampleInputs = h("div", { class: "sample-inputs" },
+    problem.samples.map((sample, i) => block(`Sample ${i + 1}`, sample.input)));
+  const modes = h("div", { class: "segmented", role: "group", "aria-label": "What Run uses" },
+    [["samples", "Samples"], ["custom", "Your own input"]].map(([value, text]) =>
+      h("button", { type: "button", "data-mode": value, text, onclick: () => chooseMode(value) })));
+  function chooseMode(mode) {
+    inputMode = problem.samples.length ? mode : "custom";
+    for (const button of modes.children) button.setAttribute("aria-pressed", String(button.dataset.mode === inputMode));
+    sampleInputs.hidden = inputMode !== "samples";
+    custom.hidden = inputMode !== "custom";
+  }
+  chooseMode(load("arena.input") === "custom" ? "custom" : "samples");
+  modes.addEventListener("click", () => save("arena.input", inputMode));
+
+  // ----- output and result -----
+  const output = h("div", { class: "run-output" });
   const verdict = h("p", { class: "verdict" });
   const detail = h("p", { class: "detail" });
   const compiler = h("pre", { class: "compiler", hidden: true });
   const past = h("ul", { class: "links" });
 
-  const draftKey = () => `draft:${id}:${language.value}`;
-  const updateGutter = () => {
-    const lines = code.value.split("\n").length;
-    gutter.textContent = Array.from({ length: lines }, (_, i) => i + 1).join("\n");
-    gutter.scrollTop = code.scrollTop;
-  };
-  const loadDraft = () => {
-    code.value = load(draftKey()) ?? STARTERS[language.value];
-    updateGutter();
-  };
+  const console_ = tabs("console", [
+    ["input", "Input", [modes, sampleInputs, custom]],
+    ["output", "Output", output],
+    ["result", "Result", h("div", { "aria-live": "polite" }, verdict, detail, compiler)],
+  ]);
+
+  const runButton = h("button", { type: "button", class: "btn ghost small", text: "Run", title: "Ctrl+Shift+Enter" });
+  const submitButton = h("button", { type: "button", class: "btn small", text: "Submit", title: "Ctrl+Enter" });
+
+  const about = tabs("about", [
+    ["description", "Description", [
+      h("h1", { text: problem.title }),
+      h("p", { class: "limits", text: `Time limit ${problem.time_limit_ms / 1000} s · Memory limit ${problem.memory_limit_mb} MB` }),
+      h("p", { class: "statement", text: problem.statement }),
+      problem.samples.map((sample, i) => [
+        h("h4", { text: `Sample ${i + 1}` }),
+        h("div", { class: "sample" }, block("Input", sample.input), block("Output", sample.expected_output)),
+      ]),
+    ]],
+    ["submissions", "Submissions", [h("p", { class: "muted", text: "Since this page was loaded." }), past]],
+  ]);
 
   // Only write changes, so screen readers do not repeat themselves on each poll.
   const set = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+  let shownRun = "";
 
   function render() {
+    solvedTag.textContent = store.isArenaSolved(id) ? "✓ Solved" : "Not solved";
+    solvedTag.className = store.isArenaSolved(id) ? "tag on" : "tag";
+
     const mine = history.find((entry) => entry.problemId === id);
     const [label, tone, text] = mine ? describe(mine) : ["Not submitted yet", "", ""];
     set(verdict, label);
@@ -125,128 +277,114 @@ export async function arena(params, ctx) {
     compiler.hidden = !message;
     submitButton.disabled = sending || Boolean(mine && !finished(mine));
 
+    const run = runs.get(id);
+    runButton.disabled = startingRun || Boolean(run && !runFinished(run));
+    // Redrawn only when something changed, so that scrolling is not lost.
+    const state = run ? `${run.id} ${run.status} ${run.error ?? ""} ${Date.now() - run.sentAt > 8000}` : "";
+    if (state !== shownRun || !output.hasChildNodes()) {
+      shownRun = state;
+      output.replaceChildren(...runView(run).filter(Boolean));
+    }
+
     past.replaceChildren(
       ...(history.length
-        ? history.slice(0, 10).map((entry) => {
-            const [state, stateTone] = describe(entry);
-            const hint = waitingLong(entry) ? " Is the worker running?" : "";
+        ? history.slice(0, 20).map((entry) => {
+            const [stateText, stateTone] = describe(entry);
             return h("li", null,
-              h("a", { href: `#/arena/${entry.problemId}`, text: `#${entry.id} ${entry.title} (${entry.language === "cpp" ? "C++" : "Python"})` }),
-              h("b", { class: stateTone, text: state + hint }));
+              h("a", { href: `#/arena/${entry.problemId}`, text: `#${entry.id} ${entry.title} (${LANGUAGE_NAMES[entry.language]})` }),
+              h("b", { class: stateTone, text: stateText }));
           })
         : [h("li", { class: "muted", text: "No submissions yet." })]));
   }
 
-  function notSent(text) {
+  function refuse(panel, text) {
+    console_.show(panel);
+    if (panel === "output") {
+      shownRun = "refused";
+      output.replaceChildren(h("p", { class: "bad", text }));
+      return;
+    }
     set(verdict, "Not sent");
     verdict.className = "verdict bad";
     set(detail, text);
     compiler.hidden = true;
   }
 
+  async function startRun() {
+    if (runButton.disabled) return;
+    if (!editor.value.trim()) return refuse("output", "Write some code first.");
+    const samples = inputMode === "samples" ? problem.samples : null;
+    const inputs = samples ? samples.map((s) => s.input) : [custom.value];
+    startingRun = true;
+    runButton.disabled = true;
+    console_.show("output");
+    try {
+      const { id: runId } = await send("/runs", { problem_id: id, language: language.value, code: editor.value, inputs });
+      const run = {
+        id: runId, status: "PENDING", sentAt: Date.now(), inputs,
+        expected: samples ? samples.map((s) => s.expected_output) : null,
+      };
+      runs.set(id, run);
+      startingRun = false;
+      redraw();
+      followRun(run);
+    } catch (error) {
+      startingRun = false;
+      render();
+      refuse("output", error.message);
+    }
+  }
+
   async function submit() {
     if (submitButton.disabled) return;
-    if (!code.value.trim()) return notSent("Write some code first.");
+    if (!editor.value.trim()) return refuse("result", "Write some code first.");
     const chosen = language.value;
     sending = true;
     submitButton.disabled = true;
+    console_.show("result");
     try {
-      const { id: submissionId } = await api("/submissions", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ problem_id: id, language: chosen, code: code.value }),
-      });
+      const { id: submissionId } = await send("/submissions", { problem_id: id, language: chosen, code: editor.value });
       const entry = { id: submissionId, problemId: id, title: problem.title, language: chosen, status: "PENDING", sentAt: Date.now() };
       history.unshift(entry);
       sending = false;
       redraw();
-      follow(entry);
+      followSubmission(entry);
     } catch (error) {
       sending = false;
       render();
-      notSent(error.message);
+      refuse("result", error.message);
     }
   }
 
-  function insert(text) {
-    // execCommand keeps the browser's undo history, unlike setting .value.
-    if (!document.execCommand("insertText", false, text)) {
-      code.setRangeText(text, code.selectionStart, code.selectionEnd, "end");
-      code.dispatchEvent(new Event("input"));
-    }
-  }
-
-  let tabLeavesEditor = false;
-  code.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      tabLeavesEditor = true;
-      return;
-    }
-    if (event.key === "Tab" && !event.shiftKey && !tabLeavesEditor) {
-      event.preventDefault();
-      insert("    ");
-    } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      submit();
-    } else if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      const before = code.value.slice(0, code.selectionStart);
-      const line = before.slice(before.lastIndexOf("\n") + 1);
-      const indent = line.match(/^[ \t]*/)[0];
-      insert("\n" + indent + (/[{:]\s*$/.test(line) ? "    " : ""));
-    }
-    tabLeavesEditor = false;
-  });
-  code.addEventListener("input", () => {
-    updateGutter();
-    save(draftKey(), code.value);
-  });
-  code.addEventListener("scroll", () => { gutter.scrollTop = code.scrollTop; });
-  language.addEventListener("change", () => {
-    save("language", language.value);
-    loadDraft();
-  });
-  reset.addEventListener("click", () => {
-    if (!confirm("Replace your code with the starting template?")) return;
-    code.value = STARTERS[language.value];
-    save(draftKey(), code.value);
-    updateGutter();
-  });
+  runButton.addEventListener("click", startRun);
   submitButton.addEventListener("click", submit);
+
+  // ----- layout -----
+  const work = h("div", { class: "ws-work" });
+  const space = h("div", { class: "ws" });
+  work.append(
+    h("div", { class: "frame ws-pane ws-editor" },
+      h("div", { class: "toolbar" }, language, reset),
+      editor.node,
+      h("small", { id: "keys", class: "keys", text: "Ctrl+Shift+Enter runs · Ctrl+Enter submits · Ctrl+/ comments · Esc, then Tab, leaves the editor" })),
+    splitter({ target: work, variable: "--console", vertical: false, fromEnd: true, min: 20, max: 70, initial: 36, label: "Resize the input and output panel" }),
+    h("div", { class: "frame ws-pane ws-console" },
+      h("div", { class: "toolbar" }, console_.list, h("div", { class: "toolbar end" }, runButton, submitButton)),
+      console_.panels));
+  space.append(
+    h("div", { class: "frame ws-pane ws-about" }, about.list, about.panels),
+    splitter({ target: space, variable: "--about", vertical: true, min: 22, max: 60, initial: 38, label: "Resize the problem panel" }),
+    work);
 
   redraw = render;
   ctx.onCleanup(() => { redraw = () => {}; });
+  ctx.onCleanup(store.onChange(render));
   loadDraft();
   render();
 
-  return h("div", { class: "section page" },
-    h("div", { class: "section-head" },
-      h("div", null,
-        h("h1", { class: "page-title", text: "Code arena" }),
-        h("p", { text: "These problems are judged on this computer. Needs the worker: npm run worker." }))),
-    h("div", { class: "judge" },
-      h("nav", { class: "frame pad", "aria-label": "Judged problems" },
-        h("h3", { text: "Problems" }),
-        h("ul", { class: "judge-list" },
-          problems.map((p) => h("li", null,
-            h("a", { href: `#/arena/${p.id}`, "aria-current": String(p.id === id), text: p.title }))))),
-      h("article", { class: "frame pad" },
-        h("h3", { text: problem.title }),
-        h("p", { class: "limits", text: `Time limit ${problem.time_limit_ms / 1000} s · Memory limit ${problem.memory_limit_mb} MB` }),
-        h("p", { class: "statement", text: problem.statement }),
-        problem.samples.map((sample, i) => [
-          h("h4", { text: `Sample ${i + 1}` }),
-          h("div", { class: "sample" },
-            h("div", null, h("span", { text: "Input" }), h("pre", { text: sample.input })),
-            h("div", null, h("span", { text: "Output" }), h("pre", { text: sample.expected_output }))),
-        ])),
-      h("section", { class: "work", "aria-label": "Your solution" },
-        h("div", { class: "frame pad" },
-          h("div", { class: "toolbar" }, language, reset),
-          h("div", { class: "editor" }, gutter, code),
-          h("div", { class: "toolbar" },
-            h("small", { id: "keys", text: "Ctrl+Enter submits. Press Esc, then Tab, to leave the editor." }),
-            submitButton)),
-        h("div", { class: "frame pad", "aria-live": "polite" }, h("h3", { text: "Verdict" }), verdict, detail, compiler),
-        h("div", { class: "frame pad" }, h("h3", { text: "This session" }), past))));
+  return h("div", { class: "ws-page" },
+    h("div", { class: "ws-head" },
+      picker, move(-1, "◀ Prev"), move(1, "Next ▶"), solvedTag,
+      h("small", { class: "muted", text: "Judged on this computer" })),
+    space);
 }

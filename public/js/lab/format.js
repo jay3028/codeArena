@@ -63,9 +63,9 @@ export const LANGUAGES = [
 ];
 
 const KEYWORDS = {
-  cpp: "include using namespace int void bool char auto const for while if else return break continue struct vector string stack queue nullptr new true false cout endl size_t",
+  cpp: "include using namespace int void bool char auto const for while if else return break continue struct vector string stack queue nullptr new true false cout endl size_t long short unsigned float double class struct public private protected template typename sizeof do switch case default static",
   java: "public class static void int boolean char for while if else return break continue new null true false import final",
-  python: "def return for while if elif else break continue in and or not None True False class from import range len print",
+  python: "def return for while if elif else break continue in and or not None True False class from import range len print try except finally raise with as lambda yield global nonlocal pass assert del is",
   javascript: "function const let var for while if else return break continue new null true false of class",
 };
 

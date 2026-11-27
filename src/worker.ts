@@ -6,7 +6,9 @@ import { config } from "./config.js";
 import { pool } from "./db.js";
 import { judge } from "./judge/judge.js";
 import { loadJudgingData } from "./judge/load.js";
+import { run, type RunResult } from "./judge/run.js";
 import { connection, enqueue, jobId, queue, QUEUE_NAME, type SubmissionJob } from "./queue.js";
+import { RUN_EXPIRES_MS, RUN_QUEUE_NAME, runQueue, type RunJob } from "./run-queue.js";
 import { sweepSandbox } from "./sandbox/cleanup.js";
 import { SANDBOX_IMAGES, type Language } from "./sandbox/program.js";
 
@@ -89,6 +91,20 @@ async function judgeSubmission(id: number): Promise<void> {
   }
 }
 
+// Runs the user's code on the user's input. Only the problem's limits are read
+// from the database, never its tests: the output goes back to the user.
+async function runCode({ problemId, language, code, inputs }: RunJob): Promise<RunResult> {
+  const { rows } = await pool.query<{ timeLimitMs: number; memoryLimitMb: number }>(
+    `SELECT time_limit_ms AS "timeLimitMs", memory_limit_mb AS "memoryLimitMb"
+       FROM problems
+      WHERE id = $1`,
+    [problemId],
+  );
+  const limits = rows[0];
+  if (!limits) throw new Error(`Problem ${problemId} does not exist`);
+  return run(language, code, inputs, limits);
+}
+
 // Queues unfinished submissions that have no job: ones the API saved but could
 // not queue, and ones whose job failed or disappeared with Redis or a worker.
 async function sweep(): Promise<void> {
@@ -113,6 +129,22 @@ const worker = new Worker<SubmissionJob>(
   (job) => judgeSubmission(job.data.submissionId),
   { connection, concurrency: config.workerConcurrency },
 );
+// A queue of their own, so that a run does not wait behind submissions.
+const runner = new Worker<RunJob>(
+  RUN_QUEUE_NAME,
+  async (job) => {
+    if (Date.now() - job.timestamp > RUN_EXPIRES_MS) throw new Error("Waited too long to be run");
+    return runCode(job.data);
+  },
+  { connection, concurrency: 1 },
+);
+runner.on("failed", (job, err) => {
+  console.error(`Run ${job?.id}: failed: ${err.message}`);
+});
+runner.on("error", (err) => {
+  console.error("Run worker error:", err.message);
+});
+
 worker.on("failed", (job, err) => {
   console.error(`Submission ${job?.data.submissionId}: judging failed: ${err.message}`);
 });
@@ -156,8 +188,8 @@ async function stop(): Promise<void> {
   stopping = true;
   console.log("Finishing current jobs...");
   timers.forEach(clearInterval);
-  await worker.close();
-  await queue.close();
+  await Promise.all([worker.close(), runner.close()]);
+  await Promise.all([queue.close(), runQueue.close()]);
   await pool.end();
 }
 process.on("SIGINT", stop);

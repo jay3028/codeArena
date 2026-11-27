@@ -28,4 +28,6 @@ export const config = {
   workerConcurrency: integer("WORKER_CONCURRENCY", 2, 1),
   submitRatePerMinute: integer("SUBMIT_RATE_PER_MINUTE", 30, 1),
   maxPendingSubmissions: integer("MAX_PENDING_SUBMISSIONS", 500, 0),
+  runRatePerMinute: integer("RUN_RATE_PER_MINUTE", 30, 1),
+  maxPendingRuns: integer("MAX_PENDING_RUNS", 20, 0),
 };

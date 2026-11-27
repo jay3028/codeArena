@@ -21,6 +21,8 @@ It is meant to run on your own machine. There are no user accounts, and it is
 - 16 coding patterns, each with a short guide and example problems
 - Company pages with time periods and frequency scores
 - 16 topic categories, solved marks, bookmarks and a progress dashboard
+- A coding workspace: an editor with syntax colouring, Run on the samples or your
+  own input, and resizable panels
 - A local judge with five verdicts, a sandbox for every run, and a queue with a
   separate worker
 - Hidden test data is never returned by the API
@@ -183,6 +185,8 @@ other host name gets `403`.
 | `GET /problems/:id` | One problem with its statement and sample tests only |
 | `POST /submissions` | `202` and the new submission's `id` |
 | `GET /submissions/:id` | Status, verdict, runtime, failing test number and message |
+| `POST /runs` | `202` and the new run's `id` |
+| `GET /runs/:id` | Status, then the compile error or what each input printed |
 
 A submission is JSON with `problem_id`, `language` (`cpp` or `python`) and `code`
 (at most 64 KB):
@@ -194,6 +198,23 @@ Invoke-RestMethod http://127.0.0.1:4000/submissions -Method Post -ContentType 'a
 ```powershell
 Invoke-RestMethod http://127.0.0.1:4000/submissions/1
 ```
+
+## Run
+
+`POST /runs` takes `problem_id`, `language`, `code` and `inputs` (1 to 5 texts, 64 KB
+together). The code runs in the same sandbox, with the problem's limits, on those
+inputs only, and what it prints is returned: up to 16 KB each of output and error
+output. This is safe only because hidden tests are never involved; a run reads
+nothing but the limits from the database. Runs have their own queue, are not
+saved to the database, and are forgotten ten minutes after they end.
+
+| Setting | Default | When exceeded |
+| --- | --- | --- |
+| `RUN_RATE_PER_MINUTE` | 30 per client address | `429` |
+| `MAX_PENDING_RUNS` | 20 unfinished runs | `503` |
+
+**After updating, restart `npm run worker`.** It does not reload by itself, and a
+worker started before Run existed leaves runs waiting.
 
 ## Verdicts
 
@@ -313,7 +334,8 @@ Old `#/roadmaps` addresses lead to the plan or the company page.
 - Judging is slow for problems with many tests.
 - Answers are compared as text, so problems with several valid answers are not
   supported.
-- The editor has no syntax highlighting.
+- The editor is small and written for this project: no autocomplete, and it
+  colours neither block comments nor multi-line strings correctly.
 - Progress is not synced between browsers or devices.
 - Companies are shown with letter badges, not their logos.
 

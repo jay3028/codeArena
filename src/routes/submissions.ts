@@ -4,33 +4,20 @@ import { pool } from "../db.js";
 import { parseId } from "../ids.js";
 import { enqueue } from "../queue.js";
 import { rateLimit } from "../rate-limit.js";
+import { readSource } from "./source.js";
 
 export const submissionsRouter = Router();
 
-const MAX_CODE_BYTES = 64 * 1024;
 const limitSubmits = rateLimit(config.submitRatePerMinute, 60_000);
 
 // The body limit is larger than the code limit because JSON escaping adds bytes.
 submissionsRouter.post("/", limitSubmits, express.json({ limit: "200kb" }), async (req, res) => {
-  const { problem_id: problemId, language, code } = (req.body ?? {}) as Record<string, unknown>;
-
-  if (typeof problemId !== "number" || parseId(String(problemId)) === null) {
-    res.status(400).json({ error: "problem_id must be a positive integer" });
+  const source = readSource(req.body);
+  if ("error" in source) {
+    res.status(source.status).json({ error: source.error });
     return;
   }
-  if (language !== "cpp" && language !== "python") {
-    res.status(400).json({ error: 'language must be "cpp" or "python"' });
-    return;
-  }
-  // PostgreSQL text cannot hold a NUL character.
-  if (typeof code !== "string" || code.trim() === "" || code.includes("\0")) {
-    res.status(400).json({ error: "code must be non-empty text" });
-    return;
-  }
-  if (Buffer.byteLength(code) > MAX_CODE_BYTES) {
-    res.status(413).json({ error: "code must be at most 64 KB" });
-    return;
-  }
+  const { problemId, language, code } = source;
 
   // Soft cap: requests arriving together can pass it by a few.
   const backlog = await pool.query<{ count: number }>(

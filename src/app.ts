@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import express, { type ErrorRequestHandler } from "express";
 import { localOnly } from "./local-only.js";
 import { problemsRouter } from "./routes/problems.js";
+import { runsRouter } from "./routes/runs.js";
 import { submissionsRouter } from "./routes/submissions.js";
 
 export const app = express();
@@ -29,6 +30,7 @@ app.use(
 
 app.use("/problems", problemsRouter);
 app.use("/submissions", submissionsRouter);
+app.use("/runs", runsRouter);
 
 app.use((_req, res) => {
   res.status(404).json({ error: "Not found" });

@@ -76,6 +76,23 @@ const statusForHost = (host: string) =>
       .end();
   });
 
+async function runCode(body: unknown): Promise<{ status: number; result: any }> {
+  const response = await fetch(`${BASE}/runs`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (response.status !== 202) return { status: response.status, result: await response.json() };
+  const { id } = (await response.json()) as { id: string };
+  for (const deadline = Date.now() + 60_000; ; ) {
+    const result = (await (await fetch(`${BASE}/runs/${id}`)).json()) as any;
+    if (result.status === "DONE" || result.status === "FAILED" || Date.now() > deadline) {
+      return { status: 202, result };
+    }
+    await sleep(200);
+  }
+}
+
 const sandboxContainers = () =>
   execFileSync("docker", ["ps", "--all", "--quiet", "--filter", `label=${SANDBOX_LABEL}`], {
     encoding: "utf8",
@@ -134,6 +151,31 @@ try {
   }
   report("unknown submission is 404", (await fetch(`${BASE}/submissions/999999999`)).status === 404);
   report("bad submission id is 400", (await fetch(`${BASE}/submissions/abc`)).status === 400);
+
+  // Run: the user's code on the user's input, with its output returned
+  {
+    const base = { problem_id: problem, language: "python", code: GOOD };
+    const two = await runCode({ ...base, inputs: ["2 3\n", "10 -4\n"] });
+    report("run returns the output for each input", two.result.cases?.map((c: any) => c.stdout.trim()).join() === "5,6", two.result);
+    const errors = await runCode({ ...base, code: "import sys\nprint('note', file=sys.stderr)\n1 / 0", inputs: [""] });
+    report("run shows a crash and its error output", errors.result.cases?.[0]?.status === "RUNTIME_ERROR" && errors.result.cases[0].stderr.includes("note"), errors.result);
+    const loop = await runCode({ ...base, code: "while True: pass", inputs: ["", ""] });
+    report("run stops at a time limit", loop.result.cases?.length === 1 && loop.result.cases[0].status === "TIME_LIMIT_EXCEEDED", loop.result);
+    const compile = await runCode({ ...base, language: "cpp", code: "int main( {", inputs: [""] });
+    report("run returns the compiler message", typeof compile.result.compileError === "string", compile.result);
+    const long = await runCode({ ...base, code: "print('x' * 100000)", inputs: [""] });
+    report("run cuts long output short", long.result.cases?.[0]?.truncated === true && long.result.cases[0].stdout.length === 16 * 1024, long.result.status);
+    for (const [name, body, status] of [
+      ["no inputs", { ...base, inputs: [] }, 400],
+      ["too many inputs", { ...base, inputs: Array(6).fill("") }, 400],
+      ["inputs over 64 KB", { ...base, inputs: ["x".repeat(65 * 1024)] }, 413],
+      ["unknown problem", { ...base, problem_id: 999999, inputs: [""] }, 404],
+    ] as const) {
+      const actual = (await runCode(body)).status;
+      report(`run rejects ${name} (${status})`, actual === status, actual);
+    }
+    report("unknown run is 404", (await fetch(`${BASE}/runs/00000000-0000-0000-0000-000000000000`)).status === 404);
+  }
 
   // Each verdict through the API
   const cases: [string, string, string, string][] = [
