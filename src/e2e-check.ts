@@ -4,6 +4,7 @@
 // Stop any other worker first, or it will take some of the jobs.
 import { spawn, execFileSync, type ChildProcess } from "node:child_process";
 import { readdirSync } from "node:fs";
+import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pool } from "./db.js";
@@ -64,6 +65,17 @@ async function waitFor(id: number, status: string, timeoutMs: number): Promise<R
   }
 }
 
+// fetch does not let the Host header be chosen, so this uses node:http.
+const statusForHost = (host: string) =>
+  new Promise<number>((resolve, reject) => {
+    request(`${BASE}/problems`, { headers: { host } }, (response) => {
+      response.resume();
+      resolve(response.statusCode ?? 0);
+    })
+      .on("error", reject)
+      .end();
+  });
+
 const sandboxContainers = () =>
   execFileSync("docker", ["ps", "--all", "--quiet", "--filter", `label=${SANDBOX_LABEL}`], {
     encoding: "utf8",
@@ -96,6 +108,12 @@ try {
       if (i > 50) throw error;
       await sleep(200);
     }
+  }
+
+  // Only localhost names are answered
+  for (const [host, status] of [[`localhost:${PORT}`, 200], [`[::1]:${PORT}`, 200], ["attacker.example", 403], ["127.0.0.1.attacker.example", 403]] as const) {
+    const actual = await statusForHost(host);
+    report(`Host ${host} -> ${status}`, actual === status, actual);
   }
 
   // Bad requests

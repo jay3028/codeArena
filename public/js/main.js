@@ -5,30 +5,42 @@ import { home } from "./views/home.js";
 import * as library from "./views/library.js";
 import { dashboardPage } from "./views/dashboard.js";
 import { arena } from "./views/arena.js";
-import { learn, roadmaps, companyRoadmap } from "./views/learn.js";
+import { learn } from "./views/learn.js";
+import { practice } from "./views/practice.js";
 import { lessonPage } from "./views/lesson.js";
 import * as study from "./views/study.js";
+import { setGoal } from "./store.js";
+import { ROADMAPS } from "./lab/curriculum.js";
 
 const ROUTES = [
   [/^\/$/, home, "home", "The ultimate DSA arena"],
   [/^\/learn$/, learn, "learn", "Learning lab"],
   [/^\/learn\/(?<id>[a-z-]+)$/, lessonPage, "learn", "Lesson"],
-  [/^\/roadmaps(?:\/(?<id>[a-z]+))?$/, roadmaps, "learn", "Roadmaps"],
-  [/^\/roadmaps\/company(?:\/(?<company>[a-z0-9-]+))?$/, companyRoadmap, "learn", "Company roadmap"],
-  [/^\/study$/, study.studyHub, "study", "Study"],
-  [/^\/study\/revise$/, study.revise, "study", "Revision"],
-  [/^\/study\/flashcards$/, study.flashcards, "study", "Flashcards"],
-  [/^\/study\/patterns$/, study.patternPractice, "study", "Pattern recognition"],
-  [/^\/study\/plan$/, study.plan, "study", "Your plan"],
-  [/^\/study\/map$/, study.knowledgeMap, "study", "Knowledge map"],
-  [/^\/problems$/, library.problems, "problems", "Problems"],
-  [/^\/category\/(?<id>[a-z-]+)$/, library.category, "problems", "Category"],
-  [/^\/patterns(?:\/(?<id>\d+))?$/, library.patterns, "patterns", "Patterns"],
-  [/^\/companies$/, library.companies, "companies", "Companies"],
-  [/^\/company\/(?<id>[a-z0-9-]+)$/, library.company, "companies", "Company"],
-  [/^\/dashboard$/, dashboardPage, "dashboard", "Dashboard"],
-  [/^\/arena(?:\/(?<id>\d+))?$/, arena, "arena", "Code arena"],
+  [/^\/study$/, study.studyHub, "today", "Today"],
+  [/^\/study\/revise$/, study.revise, "today", "Revision"],
+  [/^\/study\/flashcards$/, study.flashcards, "learn", "Flashcards"],
+  [/^\/study\/plan$/, study.plan, "learn", "Your plan"],
+  [/^\/study\/map$/, study.knowledgeMap, "learn", "Knowledge map"],
+  [/^\/patterns(?:\/(?<id>\d+))?$/, library.patterns, "learn", "Patterns"],
+  [/^\/practice$/, practice, "practice", "Practice"],
+  [/^\/study\/patterns$/, study.patternPractice, "practice", "Pattern recognition"],
+  [/^\/problems$/, library.problems, "practice", "Problems"],
+  [/^\/category\/(?<id>[a-z-]+)$/, library.category, "practice", "Category"],
+  [/^\/companies$/, library.companies, "practice", "Companies"],
+  [/^\/company\/(?<id>[a-z0-9-]+)$/, library.company, "practice", "Company"],
+  [/^\/arena(?:\/(?<id>\d+))?$/, arena, "practice", "Code arena"],
+  [/^\/dashboard$/, dashboardPage, "progress", "Progress"],
 ];
+
+/** Where an address of the removed roadmap pages leads now, or null. */
+function movedTo(path) {
+  const company = /^\/roadmaps\/company(?:\/([a-z0-9-]+))?$/.exec(path);
+  if (company) return company[1] ? `#/company/${company[1]}` : "#/companies";
+  const roadmap = /^\/roadmaps(?:\/([a-z]+))?$/.exec(path);
+  if (!roadmap) return null;
+  if (ROADMAPS.some((r) => r.id === roadmap[1])) setGoal(roadmap[1]);
+  return "#/study/plan";
+}
 
 const view = document.getElementById("view");
 const links = document.getElementById("links");
@@ -56,6 +68,8 @@ async function route(isNavigation) {
   if (/^\d+$/.test(address)) return location.replace(`#/arena/${address}`);
 
   const [path, query] = address.split("?");
+  const moved = movedTo(path);
+  if (moved) return location.replace(moved);
   const token = ++current;
   for (const cleanup of cleanups) cleanup();
   cleanups = [];

@@ -189,7 +189,7 @@ console.log(binarySearch([${list(values)}], ${target}));
   quiz: [
     { q: "What must be true before binary search can be used?", options: ["All values are positive", "The data is sorted", "The size is a power of two", "No value repeats"], answer: 1, why: "Sorted order is what lets one comparison discard half the range." },
     { q: "Searching 9 in [1, 3, 5, 7, 9]: what is the second mid index?", options: ["2", "3", "4", "1"], answer: 1, why: "First mid is 2 (value 5), so lo = 3. Then mid = 3 + (4 - 3) / 2 = 3." },
-    { q: "Find the error: while (lo <= hi) { mid = ...; if (arr[mid] < t) lo = mid; else hi = mid - 1; }", options: ["hi should be mid", "lo = mid may never move, so the loop can run for ever", "The condition should be lo < hi only", "No error"], answer: 1, why: "When mid equals lo, assigning lo = mid changes nothing." },
+    { q: "Find the error: while (lo <= hi) { mid = ...; if (arr[mid] < t) lo = mid; else hi = mid - 1; }", options: ["hi = mid - 1 can skip the answer, so use hi = mid", "lo = mid may never move, so the loop can run for ever", "lo <= hi runs one round too many, so use lo < hi", "Nothing: every round still makes the range smaller"], answer: 1, why: "When mid equals lo, assigning lo = mid changes nothing." },
     { q: "lo = 4, hi = 5, arr[4] < target. What happens next?", options: ["lo becomes 5", "hi becomes 3", "Return -1", "lo becomes 4"], answer: 0, why: "mid is 4, its value is too small, so lo = mid + 1 = 5." },
     { q: "About how many rounds does searching 1,000,000 sorted items take at worst?", options: ["1,000", "500,000", "20", "6"], answer: 2, why: "2²⁰ is just over a million, so about 20 halvings." },
   ],

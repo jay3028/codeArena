@@ -11,6 +11,7 @@ It is meant to run on your own machine. There are no user accounts, and it is
 
 ## Features
 
+- Four sections: Today, Learn, Practice and Progress
 - A DSA Learning Lab: lessons with step-by-step visualizations, code in four
   languages, dry runs and quizzes
 - Study tools: spaced revision, flashcards, pattern recognition practice, a
@@ -62,10 +63,10 @@ Everything here is worked out in the browser from what you have done there.
 
 | Tool | How it works |
 | --- | --- |
-| Revision | Solved problems return after a day and studied lessons after two; you rate how well you remembered and the gap grows or resets (based on SM-2) |
+| Revision | Solved problems return after a day, and lessons two days after you finish the visualization or the quiz; you rate how well you remembered and the gap grows or resets (based on SM-2) |
 | Flashcards | 45 cards on complexity, concepts and interviews, with up to 10 new ones a day |
 | Pattern recognition | 32 short scenarios; name which of the 16 patterns fits |
-| Plan | Your goal's modules and their prerequisites, in order. A module's score is its finished lessons and up to 10 solved problems in its topics |
+| Plan | Your goal's modules and their prerequisites, in order. A module's score is its finished lessons and its practice: a problem you mark is 1 point, one the local judge accepts is 3, and 10 points are full practice |
 | Knowledge map | The same prerequisites drawn as a graph |
 | Daily challenge | One unsolved Easy or Medium problem that at least ten companies list |
 
@@ -173,6 +174,9 @@ install on 5432. To stop the database and Redis, run `npm run services:down`.
 
 ## API
 
+The server answers only to `127.0.0.1`, `localhost` and `[::1]`; a request under any
+other host name gets `403`.
+
 | Endpoint | Returns |
 | --- | --- |
 | `GET /problems` | All problems with their limits |
@@ -268,6 +272,10 @@ endless loop and sleep, memory bomb, network connection, file writes, killing or
 freezing the parent process, output flood and compile bomb. None is accepted, and
 a normal submission still passes afterwards.
 
+GitHub Actions (`.github/workflows/check.yml`) runs `typecheck`, `study:check`
+and `lab:check` on each push and pull request. The comparisons with the imported
+question data are skipped there, because that data is not in git.
+
 Measured on one Windows 11 development machine with Docker Desktop, concurrency 2:
 
 | Measurement | Result |
@@ -283,15 +291,18 @@ Most of that time is creating and removing a container for every test.
 
 | Address | Page |
 | --- | --- |
-| `#/` | Home: statistics, categories, patterns, companies, progress |
+| `#/` | Home: where to start and where you stopped |
+| `#/study`, `#/study/revise` | Today and revision |
 | `#/learn`, `#/learn/<lesson>` | Learning Lab and lessons |
-| `#/roadmaps/<name>`, `#/roadmaps/company/<name>` | Study roadmaps |
-| `#/study` and its pages | Revision, flashcards, patterns, plan, map |
+| `#/study/plan`, `#/study/map` | Your plan, as a list or a map |
+| `#/patterns`, `#/study/flashcards` | Pattern guides and flashcards |
+| `#/practice`, `#/study/patterns` | Practice, including pattern recognition |
+| `#/arena` | The local judge |
 | `#/problems`, `#/category/<name>` | Problem lists |
-| `#/patterns` | Pattern guides |
 | `#/companies`, `#/company/<name>` | Company question lists |
 | `#/dashboard` | Your progress |
-| `#/arena` | The local judge |
+
+Old `#/roadmaps` addresses lead to the plan or the company page.
 
 ## Known limits
 

@@ -1,11 +1,15 @@
 import { fileURLToPath } from "node:url";
 import express, { type ErrorRequestHandler } from "express";
+import { localOnly } from "./local-only.js";
 import { problemsRouter } from "./routes/problems.js";
 import { submissionsRouter } from "./routes/submissions.js";
 
 export const app = express();
 
 app.disable("x-powered-by");
+
+// First, so that nothing at all is served under another name.
+app.use(localOnly);
 
 // The web page. Found from this file, so it works from src/ and from dist/.
 app.use(

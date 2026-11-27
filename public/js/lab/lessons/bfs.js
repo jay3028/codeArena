@@ -280,7 +280,7 @@ console.log(bfs(graph, ${source}).join(" "));
   quiz: [
     { q: "Which structure drives breadth-first search?", options: ["Stack", "Queue", "Priority queue", "Set only"], answer: 1, why: "First in, first out keeps nodes in order of distance." },
     { q: "Edges 0-1, 0-2, 1-3. Starting at 0, neighbours in increasing order, what is the visit order?", options: ["0 1 3 2", "0 1 2 3", "0 2 1 3", "0 3 1 2"], answer: 1, why: "1 and 2 are one step away; 3 is two steps away." },
-    { q: "Find the error: nodes are marked visited when removed from the queue, not when added.", options: ["Nothing changes", "A node can be added to the queue several times", "The search will miss nodes", "The queue stays empty"], answer: 1, why: "Until it is marked, every neighbour that sees it adds it again." },
+    { q: "Find the error: nodes are marked visited when removed from the queue, not when added.", options: ["Nothing changes, since marking only happens later", "A node can be added to the queue several times", "Some reachable nodes are never put in the queue", "Nodes come out in depth-first order instead"], answer: 1, why: "Until it is marked, every neighbour that sees it adds it again." },
     { q: "The queue is [2, 3] and node 2 is taken; its only undiscovered neighbour is 4. What is the queue after?", options: ["[4, 3]", "[3, 4]", "[3]", "[2, 3, 4]"], answer: 1, why: "2 leaves the front and 4 joins the back." },
     { q: "Time complexity with an adjacency list?", options: ["O(V)", "O(E)", "O(V + E)", "O(V × E)"], answer: 2, why: "Each node is processed once and each edge is examined a constant number of times." },
   ],

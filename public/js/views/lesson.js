@@ -5,7 +5,7 @@ import * as data from "../data.js";
 import * as store from "../store.js";
 import { lessonById, moduleById } from "../lab/curriculum.js";
 import { createPlayer } from "../lab/engine.js";
-import { LANGUAGES, listing, tokens } from "../lab/format.js";
+import { LANGUAGES, around, listing, shuffled, tokens } from "../lab/format.js";
 import { draw, TONES } from "../lab/renderers.js";
 
 const bullets = (items, tag = "ul") => h(tag, null, items.map((text) => h("li", { text })));
@@ -27,6 +27,9 @@ function codePanel() {
   let label = null;
 
   const view = h("div", { class: "code", role: "tabpanel", tabindex: "0", "aria-label": "Source code" });
+  // On a phone the full listing is far below the picture, so a few lines of it
+  // are repeated there. Hidden from screen readers, which have the listing.
+  const peek = h("div", { class: "code peek", "aria-hidden": "true" });
   const tabs = LANGUAGES.map(([id, name]) =>
     h("button", { type: "button", role: "tab", text: name, onclick: () => choose(id) }));
   const copy = h("button", { type: "button", class: "btn ghost small copy", text: "Copy code" });
@@ -47,6 +50,8 @@ function codePanel() {
       line.classList.toggle("on", on.has(i));
       if (on.has(i)) first ??= line;
     });
+    const [from, to] = around([...on], source[language].lines.length);
+    peek.replaceChildren(...source[language].lines.slice(from, to).map((line, i) => codeLine(line, from + i, on.has(from + i))));
     // Scroll inside the code box only, never the whole page.
     if (first) {
       const top = first.offsetTop - view.offsetTop;
@@ -56,12 +61,14 @@ function codePanel() {
 
   function render() {
     tabs.forEach((tab, i) => tab.setAttribute("aria-selected", String(LANGUAGES[i][0] === language)));
-    view.replaceChildren(
-      ...source[language].lines.map((line, i) =>
-        h("div", null,
-          h("span", { class: "no", text: i + 1 }),
-          h("span", null, tokens(line, language).map(([kind, text]) => (kind ? h("span", { class: kind, text }) : text))))));
+    view.replaceChildren(...source[language].lines.map((line, i) => codeLine(line, i)));
     highlight();
+  }
+
+  function codeLine(line, i, on = false) {
+    return h("div", { class: on ? "on" : false },
+      h("span", { class: "no", text: i + 1 }),
+      h("span", null, tokens(line, language).map(([kind, text]) => (kind ? h("span", { class: kind, text }) : text))));
   }
 
   function choose(id) {
@@ -71,6 +78,7 @@ function codePanel() {
   }
 
   return {
+    peek,
     node: h("div", { class: "frame pad" },
       h("div", { class: "code-tabs", role: "tablist", "aria-label": "Language" }, tabs, copy),
       view),
@@ -191,11 +199,15 @@ function visualiser(ctx, lesson) {
   // Resume where this lesson was left, if that still makes sense.
   if (!(saved?.raw && load(saved.raw, saved.step))) load(defaults);
 
-  const panel = h("div", { class: "frame pad" },
+  // On a phone the dock stays at the bottom of the screen while the picture is
+  // above it, and the legend moves below.
+  const panel = h("div", { class: "frame pad player" },
     stage,
     h("div", { class: "legend" }, TONES.map(([tone, text]) => h("span", null, h("i", { class: tone }), text))),
-    operation,
-    h("div", { class: "controls" }, reset, previous, play, next, speed, counter, scrubber),
+    h("div", { class: "dock" },
+      code.peek,
+      operation,
+      h("div", { class: "controls" }, reset, previous, play, next, speed, counter, scrubber)),
     vars);
   panel.addEventListener("keydown", (event) => {
     if (event.target.matches("input, select, button")) return;
@@ -226,8 +238,10 @@ function quiz(lesson) {
       ...lesson.quiz.map((question, number) => {
         const feedback = h("p", { class: "answer", role: "status" });
         const check = h("button", { type: "submit", class: "btn ghost small", text: "Check answer" });
-        const options = question.options.map((option, i) =>
-          h("label", null, h("input", { type: "radio", name: `q${number}`, value: i }), h("span", { text: option })));
+        // A new order each time, so that a position never gives the answer away.
+        // Each button keeps the option's own number as its value.
+        const options = shuffled(question.options.map((_, i) => i)).map((i) =>
+          h("label", null, h("input", { type: "radio", name: `q${number}`, value: i }), h("span", { text: question.options[i] })));
         const fieldset = h("fieldset", null,
           h("legend", { text: `${number + 1}. ${question.q}` }), options, check, feedback);
         const form = h("form", null, fieldset);

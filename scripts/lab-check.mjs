@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import vm from "node:vm";
 import { createPlayer } from "../public/js/lab/engine.js";
-import { LANGUAGES, listing } from "../public/js/lab/format.js";
+import { LANGUAGES, around, listing, shuffled } from "../public/js/lab/format.js";
 import { LESSONS } from "../public/js/lab/curriculum.js";
 
 const exec = promisify(execFile);
@@ -151,6 +151,7 @@ for (const lesson of LESSONS) {
 
   for (const question of lesson.quiz) {
     if (!(question.answer >= 0 && question.answer < question.options.length)) fail(`${lesson.id}: a quiz answer is out of range`);
+    if (new Set(question.options).size !== question.options.length) fail(`${lesson.id}: a quiz question repeats an option`);
   }
 
   const catalog = "public/data/catalog.json";
@@ -159,6 +160,34 @@ for (const lesson of LESSONS) {
     for (const slug of lesson.practice) if (!known.has(slug)) fail(`${lesson.id}: practice problem "${slug}" is not in the data`);
   }
   if (failures === before) console.log(`PASS  ${lesson.id}: visualisation, line links, JavaScript, input checks`);
+}
+
+// Quiz options are shuffled: every position must be possible, nothing lost.
+{
+  const first = new Set();
+  let complete = true;
+  for (let i = 0; i < 200; i++) {
+    const order = shuffled([0, 1, 2, 3], () => random(1000) / 1000);
+    first.add(order[0]);
+    complete &&= [...order].sort().join() === "0,1,2,3";
+  }
+  if (complete && first.size === 4) console.log("PASS  quiz options: shuffled, none lost");
+  else fail("quiz shuffle");
+}
+
+// The phone's code extract always holds the highlighted line.
+{
+  let good = around([], 3).join() === "0,3";
+  for (let total = 1; total <= 40; total++) {
+    for (let line = 0; line < total; line++) {
+      const [from, to] = around([line], total);
+      good &&= from >= 0 && to <= total && line >= from && line < to && to - from === Math.min(total, 5);
+    }
+  }
+  const [from, to] = around([10, 11, 12], 30);
+  good &&= from <= 10 && to > 12;
+  if (good) console.log("PASS  code extract: stays in range and shows the highlighted lines");
+  else fail("code extract");
 }
 
 // The playback engine.

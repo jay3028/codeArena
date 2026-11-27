@@ -3,13 +3,24 @@ import * as data from "../data.js";
 import * as store from "../store.js";
 import { MODULES, ROADMAPS } from "../lab/curriculum.js";
 import { dayNumber, fresh } from "./srs.js";
-import { assess, pickForDay, recommend } from "./graph.js";
+import { assess, pickForDay, practicePoints, recommend } from "./graph.js";
 import { ALL_CARDS } from "./flashcards.js";
 
 export const goalRoadmap = () => ROADMAPS.find((r) => r.id === store.goal()) ?? ROADMAPS[0];
 
+/**
+ * The judge's problems, noting the titles of accepted ones. An empty list if the
+ * API or its database is not running: the rest of the site works without it.
+ */
+export async function syncJudged() {
+  const problems = await data.arenaProblems().catch(() => []);
+  store.nameArenaSolves(problems);
+  return problems;
+}
+
 export function assessment(bySlug) {
   const solved = store.solved().map(([slug]) => bySlug.get(slug)).filter(Boolean);
+  const accepted = store.arenaTitles();
   const facts = Object.fromEntries(
     MODULES.map((module) => [
       module.id,
@@ -17,7 +28,7 @@ export function assessment(bySlug) {
         lessons: module.lessons.length,
         lessonsDone: module.lessons.filter((l) => store.isLessonDone(l.id)).length,
         hasTopics: module.topics.length > 0,
-        solved: solved.filter((p) => p.topics.some((t) => module.topics.includes(t))).length,
+        solved: practicePoints(module.id, module.topics, solved, accepted),
       },
     ]),
   );
@@ -31,12 +42,13 @@ export const recommendations = (bySlug, limit) =>
 
 const NEW_CARDS_A_DAY = 10;
 
-/** Solved problems and studied lessons that are due today. */
+/** Solved problems and finished lessons that are due today. */
 export function dueRevisions(today = dayNumber()) {
   const items = [
     // A problem first comes back the day after it was solved.
     ...store.solved().map(([slug, time]) => ({ id: `problem:${slug}`, kind: "problem", key: slug, first: dayNumber(time) + 1 })),
-    // A lesson comes back two days after it was first studied.
+    ...store.arenaSolved().map(([id, time]) => ({ id: `judged:${id}`, kind: "judged", key: id, first: dayNumber(time) + 1 })),
+    // A lesson comes back two days after it was studied. Opening it is not enough.
     ...store.studiedLessons().map(([id, time]) => ({ id: `lesson:${id}`, kind: "lesson", key: id, first: dayNumber(time) + 2 })),
   ];
   return items

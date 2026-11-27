@@ -1,9 +1,8 @@
-import { h, svg, number } from "../dom.js";
-import * as data from "../data.js";
+// The front page: what this is, where to start, and where you stopped.
+// It loads no question data, so it appears at once.
+import { h, svg } from "../dom.js";
 import * as store from "../store.js";
-import { categoryGrid, companyCard, patternExplorer, sectionHead } from "../components.js";
-import { dashboard } from "./dashboard.js";
-import { LESSONS, MODULES } from "../lab/curriculum.js";
+import { LESSONS, MODULES, lessonById } from "../lab/curriculum.js";
 
 function heroImage() {
   const image = h("img", {
@@ -62,76 +61,45 @@ function parallax(ctx, stage) {
   ctx.onCleanup(() => removeEventListener("scroll", onScroll));
 }
 
-const stat = (href, value, label, note) =>
-  h("a", { class: "frame glow stat", href },
-    h("strong", { text: number(value) }), h("span", { text: label }), note && h("small", { text: note }));
+/** Only for someone who has done something here before. */
+function resume() {
+  const last = lessonById(store.lastLesson());
+  if (!last && !store.solved().length && !store.arenaSolved().length) return null;
+  return h("section", { class: "section" },
+    h("div", { class: "frame pad" },
+      h("h4", { text: "Welcome back" }),
+      h("h3", { text: last ? last.title : "Carry on where you stopped" }),
+      h("div", { class: "filters" },
+        last ? h("a", { class: "btn small", href: `#/learn/${last.id}`, text: "Resume lesson" }) : null,
+        h("a", { class: "btn ghost small", href: "#/study", text: "What to do today" }))));
+}
+
+const step = (href, title, text) =>
+  h("a", { class: "frame glow pad", href }, h("h3", { text: title }), h("p", { class: "muted", text }));
 
 export async function home(_params, ctx) {
   const stage = h("div", { class: "hero-stage" }, heroImage(), heroLines());
   const hero = h("section", { class: "hero" },
     h("h1", { text: "The ultimate DSA arena" }),
     h("div", { class: "hero-plate" },
-      h("p", { text: "Master coding patterns. Conquer algorithmic challenges. Prepare for the world's top tech companies." }),
+      h("p", { text: "Watch algorithms run, solve problems and remember what you learn." }),
       h("div", { class: "hero-actions" },
-        h("a", { class: "btn", href: "#/problems", text: "Start practicing" }),
-        h("a", { class: "btn ghost", href: "#/companies", text: "Explore companies" }))),
+        h("a", { class: "btn", href: `#/learn/${LESSONS[0].id}`, text: "Start learning" }),
+        h("a", { class: "btn ghost", href: "#/practice", text: "Practise" }))),
     stage);
   parallax(ctx, stage);
 
-  const rest = h("div", null, h("p", { class: "loading", text: "Loading the question data…" }));
-
-  // The hero shows at once; the data sections follow when loaded.
-  (async () => {
-    try {
-      const [{ problems, bySlug }, companies, patterns] = await Promise.all([
-        data.catalog(), data.companies(), data.patterns(),
-      ]);
-      if (!ctx.alive()) return;
-
-      const solvedStat = h("div", null);
-      const drawSolved = () => solvedStat.replaceChildren(
-        stat("#/dashboard", store.solved().length, "Problems you have solved", "Marked in this browser"));
-      drawSolved();
-      solvedStat.className = "stat-slot";
-      ctx.onCleanup(store.onChange(drawSolved));
-
-      const featured = data.FEATURED.map((id) => companies.find((c) => c.id === id)).filter(Boolean);
-      const tracking = await dashboard(ctx, { problems, bySlug, companies }, { compact: true });
-      if (!ctx.alive()) return;
-
-      rest.replaceChildren(
-        h("section", { class: "section reveal" },
-          sectionHead("Your next level starts here", "Counted from the imported question data."),
-          h("div", { class: "stats" },
-            stat("#/problems", problems.length, "Coding problems"),
-            stat("#/patterns", patterns.length, "DSA patterns"),
-            stat("#/companies", companies.length, "Companies covered"),
-            solvedStat)),
-        h("section", { class: "section reveal" },
-          sectionHead("Learn it by watching it",
-            `The Learning Lab steps through real algorithms: ${LESSONS.length} lessons ready, across a ${MODULES.length}-module curriculum.`,
-            h("a", { class: "btn", href: "#/learn", text: "Open the lab" })),
-          h("div", { class: "chips" }, LESSONS.map((l) => h("a", { class: "chip", href: `#/learn/${l.id}`, text: l.title })))),
-        h("section", { class: "section reveal" },
-          sectionHead("Enter the DSA arena", "Pick a battleground. A problem can belong to more than one."),
-          categoryGrid(problems)),
-        h("section", { class: "section reveal" },
-          sectionHead("Master the patterns", "Learn the shape of a problem once and recognise it everywhere.",
-            h("a", { class: "btn ghost small", href: "#/patterns", text: "All patterns" })),
-          patternExplorer(ctx, patterns, bySlug)),
-        h("section", { class: "section reveal" },
-          sectionHead("Prepare for the big leagues", "Questions reported for each company, from the public dataset.",
-            h("a", { class: "btn ghost small", href: "#/companies", text: `All ${number(companies.length)} companies` })),
-          h("div", { class: "companies" }, featured.map(companyCard))),
-        h("section", { class: "section reveal" },
-          sectionHead("Track your progress", "Mark problems as solved and watch the arena light up.",
-            h("a", { class: "btn ghost small", href: "#/dashboard", text: "Open dashboard" })),
-          tracking));
-      ctx.reveal(rest);
-    } catch (error) {
-      if (ctx.alive()) rest.replaceChildren(h("p", { class: "notice", text: error.message }));
-    }
-  })();
-
-  return h("div", null, hero, rest);
+  return h("div", null,
+    hero,
+    resume(),
+    h("section", { class: "section reveal" },
+      h("div", { class: "section-head" },
+        h("div", null,
+          h("h2", { text: "How it works" }),
+          h("p", { text: `${LESSONS.length} lessons are ready, in a ${MODULES.length}-module curriculum.` }))),
+      h("div", { class: "roadmaps" },
+        step("#/learn", "1. Learn", "Follow each algorithm step by step on your own input."),
+        step("#/practice", "2. Practise", "Solve here, name patterns and work through company lists."),
+        step("#/study", "3. Remember", "Reviews come back after a gap that grows as you remember."),
+        step("#/dashboard", "4. Track", "See what you have done, saved in this browser."))));
 }

@@ -319,7 +319,7 @@ console.log(out.join(" "));                 //@end
   quiz: [
     { q: "Inorder visits in which order?", options: ["Node, left, right", "Left, node, right", "Left, right, node", "Level by level"], answer: 1, why: "\"In\" means the node comes between its two subtrees." },
     { q: "Inorder output of a tree with root 2, left 1, right 3?", options: ["2 1 3", "1 2 3", "1 3 2", "3 2 1"], answer: 1, why: "Left (1), node (2), right (3)." },
-    { q: "Find the error: inorder(node) { inorder(node.left); print(node.value); inorder(node.right); }", options: ["The calls are in the wrong order", "There is no base case for an empty node", "print should come first", "No error"], answer: 1, why: "Without returning on null, node.left fails when node is empty." },
+    { q: "Find the error: inorder(node) { inorder(node.left); print(node.value); inorder(node.right); }", options: ["The calls are swapped, so the output comes out reversed", "There is no base case, so an empty child makes it fail", "print must come before both calls for an inorder walk", "Nothing: leaves have no children, so it stops there"], answer: 1, why: "Without returning on null, node.left fails when node is empty." },
     { q: "The left subtree of the root has just been fully traversed. What comes next?", options: ["The right subtree", "Record the root", "Record the leftmost leaf again", "Stop"], answer: 1, why: "The node sits between its left and right subtrees." },
     { q: "Extra space for a tree that is a single chain of n nodes?", options: ["O(1)", "O(log n)", "O(n)", "O(n log n)"], answer: 2, why: "The height is n, so n calls are open at once." },
   ],

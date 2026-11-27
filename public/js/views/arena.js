@@ -73,7 +73,7 @@ async function follow(entry) {
       if (Date.now() > giveUpAt) entry.error = error.message;
     }
     if (!finished(entry) && Date.now() > giveUpAt) entry.error = "Gave up waiting after 5 minutes.";
-    if (entry.verdict === "ACCEPTED") store.markArenaSolved(entry.problemId);
+    if (entry.verdict === "ACCEPTED") store.markArenaSolved(entry.problemId, entry.title);
     redraw();
   }
 }

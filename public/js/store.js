@@ -14,6 +14,7 @@ function read() {
     solved: saved?.solved ?? {},
     bookmarks: saved?.bookmarks ?? {},
     arena: saved?.arena ?? {},
+    arenaTitles: saved?.arenaTitles ?? {},
     lessons: saved?.lessons ?? {},
     days: saved?.days ?? {},
     last: saved?.last ?? null,
@@ -66,12 +67,32 @@ export const solved = () => newestFirst(state.solved);
 export const bookmarks = () => newestFirst(state.bookmarks);
 
 /** A problem of the local judge that got Accepted. */
-export function markArenaSolved(id) {
+export function markArenaSolved(id, title) {
   if (Object.hasOwn(state.arena, id)) return;
   state.arena[id] = Date.now();
+  state.arenaTitles[id] = title;
+  state.days[dayOf(Date.now())] = true;
   save();
 }
 export const arenaSolved = () => newestFirst(state.arena);
+export const isArenaSolved = (id) => Object.hasOwn(state.arena, id);
+export const arenaTitles = () => Object.keys(state.arena).map((id) => state.arenaTitles[id]).filter(Boolean);
+
+/** Fills in titles of solves saved before titles were kept. Quietly. */
+export function nameArenaSolves(problems) {
+  let changed = false;
+  for (const { id, title } of problems) {
+    if (!isArenaSolved(id) || state.arenaTitles[id] === title) continue;
+    state.arenaTitles[id] = title;
+    changed = true;
+  }
+  if (!changed) return;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    // Filled in again next time.
+  }
+}
 
 // ---- lessons ----
 
@@ -96,7 +117,7 @@ export function markVisualized(id) {
 
 /** Keeps the best score, as a fraction of 1. */
 export function saveQuiz(id, score) {
-  updateLesson(id, { quiz: Math.max(score, lesson(id).quiz ?? 0) });
+  updateLesson(id, { quiz: Math.max(score, lesson(id).quiz ?? 0), quizzed: lesson(id).quizzed ?? Date.now() });
   save();
 }
 
@@ -119,10 +140,12 @@ export const isLessonDone = (id) => Boolean(lesson(id).visualized) && (lesson(id
 
 // ---- study tools ----
 
+/** Lessons whose visualization or quiz was finished, with when first. */
 export const studiedLessons = () =>
   Object.entries(state.lessons)
-    .filter(([, l]) => l.firstOpened ?? l.opened)
-    .map(([id, l]) => [id, l.firstOpened ?? l.opened]);
+    .filter(([, l]) => l.visualized || l.quiz !== undefined)
+    // Quiz results saved before their time was kept fall back to the first visit.
+    .map(([id, l]) => [id, Math.min(l.visualized ?? Infinity, l.quizzed ?? (l.quiz === undefined ? Infinity : l.firstOpened ?? l.opened))]);
 
 export const reviewState = (id) => (Object.hasOwn(state.review, id) ? state.review[id] : null);
 

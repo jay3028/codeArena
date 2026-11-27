@@ -33,6 +33,28 @@ export function listing(source) {
   return { lines, labels, text: lines.join("\n") };
 }
 
+/** A shuffled copy. */
+export function shuffled(items, random = Math.random) {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/**
+ * The first line and the one past the last of a short extract around the
+ * highlighted lines: `size` lines, or a few more if the highlight is longer.
+ */
+export function around(highlighted, total, size = 5, most = 7) {
+  const first = highlighted.length ? Math.min(...highlighted) : 0;
+  const last = highlighted.length ? Math.max(...highlighted) : 0;
+  const length = Math.min(total, most, Math.max(size, last - first + 3));
+  const start = Math.max(0, Math.min(first - 1, total - length));
+  return [start, start + length];
+}
+
 export const LANGUAGES = [
   ["cpp", "C++"],
   ["java", "Java"],

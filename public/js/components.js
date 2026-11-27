@@ -1,7 +1,6 @@
 // Pieces shared by several pages.
 import { h, number } from "./dom.js";
 import { leetcodeUrl } from "./data.js";
-import { CATEGORIES, inCategory } from "./categories.js";
 import { PATTERN_NOTES } from "./pattern-notes.js";
 import * as store from "./store.js";
 
@@ -11,12 +10,6 @@ export const LEVELS = {
   H: ["Hard", "hard"],
   "?": ["Unrated", "unrated"],
 };
-
-export function sectionHead(title, text, ...extra) {
-  return h("div", { class: "section-head" },
-    h("div", null, h("h2", { text: title }), text && h("p", { text })),
-    ...extra);
-}
 
 export const level = (difficulty) => {
   const [label, tone] = LEVELS[difficulty];
@@ -63,21 +56,6 @@ export function companyCard(company) {
     difficultySplit(company.problems),
     meter(solvedCount(company.problems), company.problems.length),
     h("span", { class: "btn small explore", text: "Explore questions" }));
-}
-
-export function categoryGrid(problems) {
-  return h("div", { class: "categories" },
-    CATEGORIES.map((category, index) => {
-      const own = inCategory(problems, category);
-      // Every sixth panel is wider, for an uneven layout.
-      const wide = index % 6 === 0 || index === 9;
-      return h("a", { class: `frame glow pad category${wide ? " wide" : ""}`, href: `#/category/${category.id}` },
-        h("h3", null, category.name, h("em", { text: number(own.length) })),
-        h("p", { text: category.blurb }),
-        difficultySplit(own),
-        meter(solvedCount(own), own.length),
-        h("span", { class: "btn small explore", text: "Explore" }));
-    }));
 }
 
 /** Solve and bookmark buttons plus the link out to LeetCode. */

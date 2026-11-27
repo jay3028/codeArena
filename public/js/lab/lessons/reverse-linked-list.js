@@ -218,7 +218,7 @@ console.log(out.join(" "));
   quiz: [
     { q: "Which line must come before curr.next = prev?", options: ["prev = curr", "next = curr.next", "curr = next", "head = prev"], answer: 1, why: "Without a saved reference, the rest of the list cannot be reached after the link changes." },
     { q: "For 1 → 2 → 3, what is prev after two rounds of the loop?", options: ["Node 1", "Node 2", "Node 3", "null"], answer: 1, why: "After round one prev is 1; after round two it is 2." },
-    { q: "Find the error: while (curr) { curr.next = prev; prev = curr; curr = curr.next; }", options: ["prev should not move", "curr.next was overwritten, so curr = curr.next goes backwards", "The loop condition is wrong", "No error"], answer: 1, why: "curr.next now equals the old prev, so the walk turns around and the list is lost." },
+    { q: "Find the error: while (curr) { curr.next = prev; prev = curr; curr = curr.next; }", options: ["prev = curr runs too early, so prev skips over a node", "curr.next was overwritten, so curr = curr.next goes backwards", "while (curr) stops before the last link has been turned", "Nothing: every link is turned and no node is ever lost"], answer: 1, why: "curr.next now equals the old prev, so the walk turns around and the list is lost." },
     { q: "prev is 2, curr is 3 and next is 4. What happens when curr.next = prev runs?", options: ["3 points to 4", "3 points to 2", "2 points to 3", "4 points to 3"], answer: 1, why: "curr (3) is made to point at prev (2)." },
     { q: "Extra space of the iterative reversal?", options: ["O(n)", "O(log n)", "O(1)", "O(n²)"], answer: 2, why: "Only a fixed number of references are used." },
   ],

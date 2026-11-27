@@ -14,12 +14,12 @@ export const PREREQUISITES = {
   "sliding-window": ["two-pointers", "hashing"],
   "linked-lists": ["arrays"],
   "stacks-queues": ["arrays"],
-  recursion: ["foundations", "stacks-queues"],
+  recursion: ["foundations"],
   backtracking: ["recursion"],
   "binary-trees": ["recursion", "linked-lists"],
   bst: ["binary-trees", "searching"],
   heaps: ["binary-trees"],
-  graphs: ["binary-trees", "stacks-queues"],
+  graphs: ["stacks-queues", "recursion"],
   greedy: ["sorting"],
   "dynamic-programming": ["recursion"],
   tries: ["strings", "binary-trees"],
@@ -31,8 +31,30 @@ export const PREREQUISITES = {
   "advanced-strings": ["strings", "hashing"],
 };
 
-/** Solved problems in a module's topics that count as full practice. */
+/** Practice points that count as full practice: a problem you mark is one. */
 export const PRACTICE_TARGET = 10;
+/** A problem the judge accepted is proof, so it is worth more than a tick. */
+export const JUDGED_WORTH = 3;
+
+/**
+ * The module each problem of the local judge practises, by title. null: it is
+ * too basic for any module's score, but still counts as activity and revision.
+ * study:check fails if a seeded problem is missing here.
+ */
+export const JUDGED_MODULES = {
+  "Sum of Two Numbers": null,
+  "Maximum Element": "arrays",
+  "Reverse a String": "strings",
+  "Balanced Brackets": "stacks-queues",
+  "Count Primes": "arrays",
+};
+
+/** Practice points for one module, from marked topics and accepted titles. */
+export function practicePoints(id, topics, marked, accepted) {
+  const ticks = marked.filter((p) => p.topics.some((t) => topics.includes(t))).length;
+  const judged = accepted.filter((title) => JUDGED_MODULES[title] === id).length;
+  return ticks + JUDGED_WORTH * judged;
+}
 /** A prerequisite counts as met from this score: a lesson, or a few problems. */
 export const READY_AT = 0.3;
 export const MASTERED_AT = 0.8;
@@ -100,6 +122,29 @@ export function depths() {
     (memo[id] ??= PREREQUISITES[id].length ? 1 + Math.max(...PREREQUISITES[id].map(depth)) : 0);
   Object.keys(PREREQUISITES).forEach(depth);
   return memo;
+}
+
+// A share of a small list says little.
+const ENOUGH_QUESTIONS = 30;
+
+/**
+ * Modules whose topics make up more of one company's list than of all problems.
+ * Raw counts would put arrays first for nearly every company.
+ */
+export function distinctive(own, all, modules, limit = 4) {
+  if (own.length < ENOUGH_QUESTIONS) return [];
+  return modules
+    .map(({ id, topics }) => {
+      const touches = (p) => p.topics.some((t) => topics.includes(t));
+      const count = own.filter(touches).length;
+      const share = count / own.length;
+      const overall = all.filter(touches).length / all.length;
+      return { id, count, share, overall, lift: overall ? share / overall : 0 };
+    })
+    // Both much more often, and by enough points to show in rounded percentages.
+    .filter((m) => m.count >= 5 && m.lift >= 1.2 && m.share - m.overall >= 0.02)
+    .sort((a, b) => b.lift - a.lift)
+    .slice(0, limit);
 }
 
 /** The same item all day, a different one from day to day. */

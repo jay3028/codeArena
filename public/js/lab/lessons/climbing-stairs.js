@@ -164,9 +164,9 @@ console.log(climbStairs(${n}));
     "Ignoring overflow for large n in C++ and Java.",
   ],
   quiz: [
-    { q: "Why is ways[i] = ways[i-1] + ways[i-2]?", options: ["Steps are multiplied", "The last move is either 1 step or 2 steps, and these cases do not overlap", "It is a sorting rule", "Because n is even"], answer: 1, why: "Every route ends in exactly one of the two moves, so the counts add." },
+    { q: "Why is ways[i] = ways[i-1] + ways[i-2]?", options: ["Each step can be taken in two ways, so the count keeps doubling", "The last move is 1 step or 2 steps, and these cases do not overlap", "A staircase splits into two halves that are counted separately", "Every route to step i must pass through both i - 1 and i - 2"], answer: 1, why: "Every route ends in exactly one of the two moves, so the counts add." },
     { q: "What is the answer for n = 4?", options: ["4", "5", "6", "8"], answer: 1, why: "ways: 1, 1, 2, 3, 5." },
-    { q: "Find the error: vector<long long> ways(n); ... return ways[n];", options: ["The type is wrong", "The table is one element too small", "The loop must go backwards", "No error"], answer: 1, why: "Indices run to n - 1, so ways[n] is out of bounds. It needs n + 1." },
+    { q: "Find the error: vector<long long> ways(n); ... return ways[n];", options: ["long long is too small for the value held at ways[n]", "The table is one element too small to have index n", "The loop must run downwards for ways[n] to be filled", "Nothing: a vector grows when ways[n] is first used"], answer: 1, why: "Indices run to n - 1, so ways[n] is out of bounds. It needs n + 1." },
     { q: "The table is 1, 1, 2, 3, ? . What is filled next?", options: ["4", "5", "6", "9"], answer: 1, why: "The sum of the previous two entries: 3 + 2." },
     { q: "Time of the table method?", options: ["O(2ⁿ)", "O(n²)", "O(n)", "O(log n)"], answer: 2, why: "One addition per step." },
   ],

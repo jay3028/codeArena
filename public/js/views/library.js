@@ -4,6 +4,8 @@ import { h, number } from "../dom.js";
 import * as data from "../data.js";
 import * as store from "../store.js";
 import { CATEGORIES, inCategory } from "../categories.js";
+import { MODULES, moduleById } from "../lab/curriculum.js";
+import { distinctive } from "../study/graph.js";
 import {
   badge, companyCard, difficultySplit, meter, patternExplorer, problemExplorer, solvedCount,
 } from "../components.js";
@@ -35,7 +37,7 @@ export async function category(params, ctx) {
   const [{ problems: all }] = await Promise.all([data.catalog(), data.companies()]);
   const own = inCategory(all, chosen);
   return page(chosen.name, `${chosen.blurb} Topics included: ${chosen.topics.join(", ")}.`,
-    h("a", { class: "back", href: "#/", text: "← Home" }),
+    h("a", { class: "back", href: "#/practice", text: "← Practice" }),
     progressFor(ctx, own),
     h("h4", { text: "Questions" }),
     problemExplorer(ctx, { problems: own }));
@@ -88,8 +90,22 @@ const PERIODS = [
   ["older", "Older than 6 months"],
 ];
 
+/** What this company's list has more of than usual, if the list is big enough. */
+function emphasis(own, all) {
+  const found = distinctive(own, all, MODULES);
+  if (!found.length) return null;
+  const percent = (share) => `${Math.round(share * 100)}%`;
+  return h("div", { class: "frame pad" },
+    h("h4", { text: "Asked more than usual here" }),
+    h("ul", { class: "links" },
+      found.map((m) =>
+        h("li", null,
+          h("a", { href: `#/problems?topic=${encodeURIComponent(moduleById(m.id).topics[0])}`, text: moduleById(m.id).title }),
+          h("span", { text: `${percent(m.share)} here, ${percent(m.overall)} of all problems` })))));
+}
+
 export async function company(params, ctx) {
-  const [info] = await Promise.all([data.company(params.id), data.companies()]);
+  const [info, , { problems: all }] = await Promise.all([data.company(params.id), data.companies(), data.catalog()]);
   const available = PERIODS.filter(([key]) => info.periods[key]?.length);
   const everything = [...new Set(Object.values(info.periods).flat().map(([problem]) => problem))];
 
@@ -112,6 +128,7 @@ export async function company(params, ctx) {
         h("h1", { class: "page-title", text: info.name }),
         h("p", { text: `${number(everything.length)} questions. Periods and frequency scores are the dataset's own.` }))),
     progressFor(ctx, everything),
+    emphasis(everything, all),
     h("div", { class: "filters" }, h("h4", { text: "Time period" }), period),
     explorer);
 }

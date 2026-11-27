@@ -1,7 +1,7 @@
 // Checks the logic behind the study tools. Needs no server or Docker.
 import { existsSync, readFileSync } from "node:fs";
 import { fresh, review, dayNumber, GRADES } from "../public/js/study/srs.js";
-import { PREREQUISITES, assess, depths, path, pickForDay, recommend, score } from "../public/js/study/graph.js";
+import { JUDGED_MODULES, JUDGED_WORTH, PREREQUISITES, assess, depths, distinctive, path, pickForDay, practicePoints, recommend, score } from "../public/js/study/graph.js";
 import { ALL_CARDS, DECKS } from "../public/js/study/flashcards.js";
 import { PATTERN_NAMES, PATTERN_QUESTIONS, options } from "../public/js/study/pattern-questions.js";
 import { MODULES, ROADMAPS } from "../public/js/lab/curriculum.js";
@@ -82,6 +82,26 @@ function check(name, passed, detail) {
   check("practising arrays opens what builds on it and is suggested first", later.sorting.status === "ready" && recommend(ROADMAPS[0].modules, later)[0] === "arrays", recommend(ROADMAPS[0].modules, later));
 
   check("score: lessons and practice count half each", score({ lessons: 2, lessonsDone: 1, hasTopics: true, solved: 10 }) === 0.75 && score({ lessons: 0, lessonsDone: 0, hasTopics: false, solved: 0 }) === null);
+}
+
+// ---- judged problems and company emphasis ----
+{
+  const seeded = [...readFileSync("src/seed-data.ts", "utf8").matchAll(/^    title: "([^"]+)"/gm)].map((m) => m[1]);
+  const unmapped = seeded.filter((title) => !Object.hasOwn(JUDGED_MODULES, title));
+  check(`all ${seeded.length} seeded problems are mapped to a module`, seeded.length > 0 && unmapped.length === 0, unmapped);
+  check("judged problems name real modules", Object.values(JUDGED_MODULES).every((id) => id === null || MODULES.some((m) => m.id === id)));
+
+  const ticks = [{ topics: ["Array"] }, { topics: ["String"] }];
+  check("an accepted problem counts for its module, and for more than a tick",
+    practicePoints("arrays", ["Array"], ticks, []) === 1 &&
+    practicePoints("arrays", ["Array"], ticks, ["Maximum Element"]) === 1 + JUDGED_WORTH &&
+    practicePoints("strings", ["String"], [], ["Maximum Element"]) === 0 && JUDGED_WORTH > 1);
+
+  const modules = [{ id: "arrays", topics: ["Array"] }, { id: "graphs", topics: ["Graph"] }];
+  const of = (arrays, graphs) => [...Array(arrays).fill({ topics: ["Array"] }), ...Array(graphs).fill({ topics: ["Graph"] })];
+  const found = distinctive(of(20, 20), of(90, 10), modules);
+  check("a company's emphasis is what it asks more than usual, not what it asks most",
+    found.length === 1 && found[0].id === "graphs" && distinctive(of(5, 5), of(90, 10), modules).length === 0, found);
 }
 
 // ---- daily pick ----
