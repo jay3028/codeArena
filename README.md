@@ -13,6 +13,8 @@ It is meant to run on your own machine. There are no user accounts, and it is
 
 - A DSA Learning Lab: lessons with step-by-step visualizations, code in four
   languages, dry runs and quizzes
+- Study tools: spaced revision, flashcards, pattern recognition practice, a
+  prerequisite-aware plan, a knowledge map and a daily challenge
 - Problems from public company lists, with search and filters by difficulty,
   topic and status; titles open on LeetCode
 - 16 coding patterns, each with a short guide and example problems
@@ -53,6 +55,30 @@ To add a lesson, write a file like the others in `public/js/lab/lessons/`, add
 it to `public/js/lab/curriculum.js`, and give `scripts/lab-check.mjs` a random
 input for it. Mark the code lines a step refers to with `//@label` or
 `#@label`.
+
+## Study tools
+
+Everything here is worked out in the browser from what you have done there.
+
+| Tool | How it works |
+| --- | --- |
+| Revision | Solved problems return after a day and studied lessons after two; you rate how well you remembered and the gap grows or resets (based on SM-2) |
+| Flashcards | 45 cards on complexity, concepts and interviews, with up to 10 new ones a day |
+| Pattern recognition | 32 short scenarios; name which of the 16 patterns fits |
+| Plan | Your goal's modules and their prerequisites, in order. A module's score is its finished lessons and up to 10 solved problems in its topics |
+| Knowledge map | The same prerequisites drawn as a graph |
+| Daily challenge | One unsolved Easy or Medium problem that at least ten companies list |
+
+```powershell
+npm run study:check
+```
+
+The check tests the scheduling rules, the prerequisite graph and the content's
+structure. The card answers, scenarios and prerequisite choices were written for
+this project and have not been independently reviewed.
+
+Not built yet: hint levels, mock interview, solution comparison, mistake
+analysis, weekly contests and Blind 75 or NeetCode tracks.
 
 ## Question data
 
@@ -260,6 +286,7 @@ Most of that time is creating and removing a container for every test.
 | `#/` | Home: statistics, categories, patterns, companies, progress |
 | `#/learn`, `#/learn/<lesson>` | Learning Lab and lessons |
 | `#/roadmaps/<name>`, `#/roadmaps/company/<name>` | Study roadmaps |
+| `#/study` and its pages | Revision, flashcards, patterns, plan, map |
 | `#/problems`, `#/category/<name>` | Problem lists |
 | `#/patterns` | Pattern guides |
 | `#/companies`, `#/company/<name>` | Company question lists |

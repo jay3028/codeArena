@@ -17,6 +17,11 @@ function read() {
     lessons: saved?.lessons ?? {},
     days: saved?.days ?? {},
     last: saved?.last ?? null,
+    review: saved?.review ?? {},
+    newCards: saved?.newCards ?? {},
+    patterns: saved?.patterns ?? {},
+    goal: saved?.goal ?? "beginner",
+    daily: saved?.daily ?? null,
   };
 }
 
@@ -78,7 +83,7 @@ function updateLesson(id, changes) {
 }
 
 export function openLesson(id) {
-  updateLesson(id, { opened: Date.now() });
+  updateLesson(id, { opened: Date.now(), firstOpened: lesson(id).firstOpened ?? lesson(id).opened ?? Date.now() });
   state.last = id;
   save();
 }
@@ -111,6 +116,55 @@ export const studyDays = () => Object.keys(state.days);
 /** Watched to the end and at least 4 of 5 in the quiz. */
 export const PASS_MARK = 0.8;
 export const isLessonDone = (id) => Boolean(lesson(id).visualized) && (lesson(id).quiz ?? 0) >= PASS_MARK;
+
+// ---- study tools ----
+
+export const studiedLessons = () =>
+  Object.entries(state.lessons)
+    .filter(([, l]) => l.firstOpened ?? l.opened)
+    .map(([id, l]) => [id, l.firstOpened ?? l.opened]);
+
+export const reviewState = (id) => (Object.hasOwn(state.review, id) ? state.review[id] : null);
+
+export function saveReview(id, result, wasNew) {
+  if (wasNew && id.startsWith("card:") && !state.review[id]) {
+    const today = dayOf(Date.now());
+    state.newCards = { [today]: (state.newCards[today] ?? 0) + 1 };
+  }
+  state.review[id] = result;
+  state.days[dayOf(Date.now())] = true;
+  save();
+}
+
+export const newCardsToday = () => state.newCards[dayOf(Date.now())] ?? 0;
+
+export const patternStats = () => state.patterns;
+
+export function recordPattern(number, right) {
+  const stats = state.patterns[number] ?? { right: 0, wrong: 0 };
+  stats[right ? "right" : "wrong"]++;
+  state.patterns[number] = stats;
+  state.days[dayOf(Date.now())] = true;
+  save();
+}
+
+export const goal = () => state.goal;
+export function setGoal(id) {
+  state.goal = id;
+  state.daily = null; // a new goal may call for a different challenge
+  save();
+}
+
+export const daily = () => state.daily;
+/** Quietly: choosing today's challenge must not redraw the page that asked. */
+export function setDaily(value) {
+  state.daily = value;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    // It is simply chosen again next time.
+  }
+}
 
 /** The day in this computer's time zone, as YYYY-MM-DD. */
 export function dayOf(time) {

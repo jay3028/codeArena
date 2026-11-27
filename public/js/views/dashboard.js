@@ -4,7 +4,9 @@ import * as data from "../data.js";
 import * as store from "../store.js";
 import { CATEGORIES, inCategory } from "../categories.js";
 import { difficultyCounts, level, meter, solvedCount } from "../components.js";
-import { LESSONS, lessonById } from "../lab/curriculum.js";
+import { LESSONS, lessonById, moduleById } from "../lab/curriculum.js";
+import { PATTERN_NAMES } from "../study/pattern-questions.js";
+import { dueCards, dueRevisions, goalRoadmap, recommendations } from "../study/progress.js";
 
 const panel = (title, size, ...children) =>
   h("div", { class: `frame pad ${size}` }, h("h3", { text: title }), ...children);
@@ -100,6 +102,28 @@ function learning() {
     h("p", null, h("a", { class: "btn small", href: resume ? `#/learn/${resume.id}` : "#/learn", text: resume ? `Resume ${resume.title}` : "Start learning" })));
 }
 
+function advice(bySlug) {
+  const next = recommendations(bySlug, 3);
+  const lowPatterns = Object.entries(store.patternStats())
+    .map(([n, s]) => ({ n, accuracy: s.right / (s.right + s.wrong), asked: s.right + s.wrong }))
+    .filter((p) => p.accuracy < 0.6)
+    .sort((a, b) => a.accuracy - b.accuracy)
+    .slice(0, 3);
+  const items = [
+    ...next.map((id) => [`Study ${moduleById(id).title}`, "#/study/plan", `next on your ${goalRoadmap().title} goal`]),
+    ...lowPatterns.map((p) => [`Revisit ${PATTERN_NAMES[p.n]}`, `#/patterns/${p.n}`, `${Math.round(p.accuracy * 100)}% in pattern practice (${p.asked} asked)`]),
+  ];
+  const revisions = dueRevisions().length;
+  const cards = dueCards().length;
+  if (revisions) items.push([`Revise ${revisions} item(s)`, "#/study/revise", "due today"]);
+  if (cards) items.push([`${cards} flashcard(s)`, "#/study/flashcards", "due today"]);
+
+  return panel("Recommended next", "",
+    items.length
+      ? h("ul", { class: "links" }, items.map(([title, href, why]) => h("li", null, h("a", { href, text: title }), h("span", { text: why }))))
+      : h("p", { class: "muted", text: "Nothing to suggest right now." }));
+}
+
 function linkList(entries, bySlug, empty) {
   const known = entries.filter(([slug]) => bySlug.has(slug));
   if (!known.length) return h("p", { class: "muted", text: empty });
@@ -167,6 +191,7 @@ export async function dashboard(ctx, loaded, { compact = false } = {}) {
     grid.replaceChildren(
       total, levels, companyPanel, days,
       panel("Recently solved", "half", linkList(solved, bySlug, "Nothing solved yet.")),
+      advice(bySlug),
       topics,
       learning(),
       panel("Bookmarked problems", "",

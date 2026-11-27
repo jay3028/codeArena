@@ -7,6 +7,7 @@ import { dashboardPage } from "./views/dashboard.js";
 import { arena } from "./views/arena.js";
 import { learn, roadmaps, companyRoadmap } from "./views/learn.js";
 import { lessonPage } from "./views/lesson.js";
+import * as study from "./views/study.js";
 
 const ROUTES = [
   [/^\/$/, home, "home", "The ultimate DSA arena"],
@@ -14,6 +15,12 @@ const ROUTES = [
   [/^\/learn\/(?<id>[a-z-]+)$/, lessonPage, "learn", "Lesson"],
   [/^\/roadmaps(?:\/(?<id>[a-z]+))?$/, roadmaps, "learn", "Roadmaps"],
   [/^\/roadmaps\/company(?:\/(?<company>[a-z0-9-]+))?$/, companyRoadmap, "learn", "Company roadmap"],
+  [/^\/study$/, study.studyHub, "study", "Study"],
+  [/^\/study\/revise$/, study.revise, "study", "Revision"],
+  [/^\/study\/flashcards$/, study.flashcards, "study", "Flashcards"],
+  [/^\/study\/patterns$/, study.patternPractice, "study", "Pattern recognition"],
+  [/^\/study\/plan$/, study.plan, "study", "Your plan"],
+  [/^\/study\/map$/, study.knowledgeMap, "study", "Knowledge map"],
   [/^\/problems$/, library.problems, "problems", "Problems"],
   [/^\/category\/(?<id>[a-z-]+)$/, library.category, "problems", "Category"],
   [/^\/patterns(?:\/(?<id>\d+))?$/, library.patterns, "patterns", "Patterns"],

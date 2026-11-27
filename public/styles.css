@@ -624,3 +624,38 @@ pre { margin: 0; padding: 10px 12px; overflow: auto; background: var(--inset); f
   .status { padding-top: 0; }
   .controls .counter { margin-left: 0; }
 }
+
+/* ---------- study tools ---------- */
+.review { max-width: 760px; }
+.review .card-front { margin: 8px 0 18px; font: 500 1.25rem/1.45 var(--head); }
+.answer-box { margin-bottom: 16px; padding: 14px 16px; border-left: 3px solid var(--pink); background: var(--inset); }
+.answer-box p { margin: 0; }
+.grades, .choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.grades .btn { flex-direction: column; gap: 0; }
+.grades small { font: 400 0.68rem var(--body); letter-spacing: 0; text-transform: none; color: var(--muted); }
+.choices .btn { clip-path: none; }
+.choices .btn:disabled { opacity: 0.6; }
+.map-scroll { overflow-x: auto; margin-bottom: 16px; }
+.knowledge { display: block; }
+.knowledge path { fill: none; stroke: #3d3854; stroke-width: 1.5; }
+.knowledge path.on { stroke: var(--pink); stroke-width: 2.5; }
+.knowledge .topic { cursor: pointer; }
+.knowledge rect { fill: var(--inset); stroke: #6a6486; stroke-width: 1.5; }
+.knowledge text { fill: var(--text); font: 500 11.5px var(--head); text-anchor: middle; }
+.knowledge text.small { fill: var(--muted); font-size: 9.5px; }
+.knowledge .mastered rect { fill: #0d3b3d; stroke: var(--easy); }
+.knowledge .started rect { fill: #3a2c05; stroke: var(--medium); }
+.knowledge .ready rect { stroke: var(--pink); }
+.knowledge .locked rect { stroke-dasharray: 4 3; }
+.knowledge .untracked rect { stroke: #4a4560; }
+.knowledge .topic.on rect, .knowledge .topic:focus-visible rect { stroke: #fff; stroke-width: 2.5; }
+.knowledge .topic:focus-visible { outline: none; }
+
+/* Eight links need the folding menu sooner. */
+@media (max-width: 1120px) {
+  .menu { display: block; }
+  #links { display: none; position: absolute; left: 0; right: 0; top: var(--nav-h); flex-direction: column; align-items: stretch; padding: 10px 16px 18px; background: var(--bg-2); border-bottom: 1px solid var(--pink); }
+  #links.open { display: flex; }
+  #links a { padding: 12px 10px; }
+  #links a.cta { margin: 8px 0 0; text-align: center; }
+}
