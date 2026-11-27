@@ -2,8 +2,8 @@
 // own input, then submit it to the local judge. Everything from the server is
 // shown as text: compiler messages and program output are built from user code.
 import { h } from "../dom.js";
-import * as data from "../data.js";
 import * as store from "../store.js";
+import { LEVEL_NAMES, syncJudged } from "../study/progress.js";
 import { createEditor } from "../workspace/editor.js";
 import { normalise } from "../workspace/editing.js";
 import { splitter, tabs } from "../workspace/layout.js";
@@ -159,8 +159,8 @@ function runView(run) {
 // ---------- the page ----------
 
 export async function arena(params, ctx) {
-  const problems = await data.arenaProblems();
-  if (!problems.length) throw new Error("There are no problems yet. Run `npm run seed`.");
+  const problems = await syncJudged();
+  if (!problems.length) throw new Error("No problems to show. Is the database running, and has `npm run seed` been run?");
   const wanted = Number(params.id);
   const index = Math.max(0, problems.findIndex((p) => p.id === wanted));
   const id = problems[index].id;
@@ -171,8 +171,12 @@ export async function arena(params, ctx) {
   let inputMode = "samples";
 
   // ----- header -----
-  const picker = h("select", { "aria-label": "Problem" },
-    problems.map((p) => h("option", { value: p.id, text: p.title })));
+  const picker = h("select", { "aria-label": "Problem", class: "picker" },
+    [...new Set(problems.map((p) => p.topic))].map((topic) =>
+      h("optgroup", { label: topic },
+        problems.filter((p) => p.topic === topic).map((p) =>
+          h("option", { value: p.id, text: `${store.isArenaSolved(p.id) ? "✓ " : ""}${p.title} · ${LEVEL_NAMES[p.level]}` })))));
+  const current = problems[index];
   picker.value = String(id);
   picker.addEventListener("change", () => (location.hash = `#/arena/${picker.value}`));
   const move = (step, text) => {
@@ -249,6 +253,9 @@ export async function arena(params, ctx) {
   const about = tabs("about", [
     ["description", "Description", [
       h("h1", { text: problem.title }),
+      h("p", { class: "problem-tags" },
+        h("span", { class: "tag", text: LEVEL_NAMES[current.level] }), " ",
+        h("span", { class: "tag", text: current.topic })),
       h("p", { class: "limits", text: `Time limit ${problem.time_limit_ms / 1000} s · Memory limit ${problem.memory_limit_mb} MB` }),
       h("p", { class: "statement", text: problem.statement }),
       problem.samples.map((sample, i) => [

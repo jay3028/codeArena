@@ -1,12 +1,27 @@
 // Joins what the browser remembers with the curriculum and question data.
 import * as data from "../data.js";
 import * as store from "../store.js";
-import { MODULES, ROADMAPS } from "../lab/curriculum.js";
+import { MODULES, ROADMAPS, moduleById } from "../lab/curriculum.js";
+import { judgedInfo } from "./judged.js";
 import { dayNumber, fresh } from "./srs.js";
 import { assess, pickForDay, practicePoints, recommend } from "./graph.js";
 import { ALL_CARDS } from "./flashcards.js";
 
 export const goalRoadmap = () => ROADMAPS.find((r) => r.id === store.goal()) ?? ROADMAPS[0];
+
+export const LEVEL_NAMES = { E: "Easy", M: "Medium", H: "Hard", "?": "Unrated" };
+const LEVEL_ORDER = { E: 0, M: 1, H: 2, "?": 3 };
+
+/** Curriculum order, then easiest first. Adds module, level and topic. */
+function inStudyOrder(problems) {
+  const place = (p) => (p.module ? moduleById(p.module).number : 0);
+  return problems
+    .map((p) => {
+      const info = judgedInfo(p.title);
+      return { ...p, ...info, topic: info.module ? moduleById(info.module).title : "Basics" };
+    })
+    .sort((a, b) => place(a) - place(b) || LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level] || a.order - b.order);
+}
 
 /**
  * The judge's problems, noting the titles of accepted ones. An empty list if the
@@ -15,7 +30,7 @@ export const goalRoadmap = () => ROADMAPS.find((r) => r.id === store.goal()) ?? 
 export async function syncJudged() {
   const problems = await data.arenaProblems().catch(() => []);
   store.nameArenaSolves(problems);
-  return problems;
+  return inStudyOrder(problems);
 }
 
 export function assessment(bySlug) {

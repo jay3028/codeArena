@@ -23,6 +23,8 @@ It is meant to run on your own machine. There are no user accounts, and it is
 - 16 topic categories, solved marks, bookmarks and a progress dashboard
 - A coding workspace: an editor with syntax colouring, Run on the samples or your
   own input, and resizable panels
+- 100 judged problems across the curriculum, with filters by topic, difficulty
+  and status
 - A local judge with five verdicts, a sandbox for every run, and a queue with a
   separate worker
 - Hidden test data is never returned by the API
@@ -341,7 +343,12 @@ Old `#/roadmaps` addresses lead to the plan or the company page.
 
 ## Problems
 
-Problems and their tests live in `src/seed-data.ts`. After editing it, run
+There are 100. The first five, with typed-out tests, are in `src/seed-data.ts`. The
+rest are in `src/problems/`: each has a statement written for this project,
+hand-written samples and a reference solution that produces the expected outputs
+of the hidden tests when seeding. After editing, run `npm run problems:check`, which
+holds each solution to its samples and most to a brute-force solution on random
+inputs, and add the problem to `public/js/study/judged.js`. Then run
 `npm run seed` again: problems are matched by title and their tests replaced.
 Renaming or removing a problem there does not delete the old database row.
 

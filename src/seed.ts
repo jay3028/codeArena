@@ -1,5 +1,9 @@
 import { pool } from "./db.js";
-import { problems } from "./seed-data.js";
+import { problems as more } from "./problems/index.js";
+import { toSeed } from "./problems/kit.js";
+import { problems as first } from "./seed-data.js";
+
+const problems = [...first, ...more.map(toSeed)];
 
 // Outside these ranges a problem cannot be judged properly: Docker, for one,
 // refuses very small memory limits.

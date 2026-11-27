@@ -387,6 +387,10 @@ h1.page-title { font-size: clamp(1.7rem, 4vw, 3rem); color: var(--pink); }
 .ws-page { display: flex; flex-direction: column; gap: 10px; height: calc(100vh - var(--nav-h)); height: calc(100dvh - var(--nav-h)); min-height: 560px; padding: 10px 14px 14px; }
 .ws-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .ws-head small { margin-left: auto; }
+.ws-head .picker { min-width: 0; max-width: min(100%, 360px); }
+.problem-tags { margin-bottom: 8px; }
+.judged-list { max-height: 460px; overflow-y: auto; scrollbar-width: thin; }
+.judged-list li span { white-space: normal; text-align: right; }
 .ws-head .btn:disabled { box-shadow: inset 0 0 0 1px var(--line-soft); }
 .ws { --about: 38%; flex: 1; display: grid; grid-template-columns: var(--about) 8px minmax(0, 1fr); min-height: 0; }
 .ws-work { --console: 36%; display: grid; grid-template-rows: minmax(0, 1fr) 8px var(--console); min-height: 0; min-width: 0; }

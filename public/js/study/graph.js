@@ -1,5 +1,6 @@
 // Which curriculum modules build on which, and what to study next.
 // No page code here: the check script uses it too.
+import { JUDGED } from "./judged.js";
 
 /** module id to the modules worth knowing first */
 export const PREREQUISITES = {
@@ -39,15 +40,8 @@ export const JUDGED_WORTH = 3;
 /**
  * The module each problem of the local judge practises, by title. null: it is
  * too basic for any module's score, but still counts as activity and revision.
- * study:check fails if a seeded problem is missing here.
  */
-export const JUDGED_MODULES = {
-  "Sum of Two Numbers": null,
-  "Maximum Element": "arrays",
-  "Reverse a String": "strings",
-  "Balanced Brackets": "stacks-queues",
-  "Count Primes": "arrays",
-};
+export const JUDGED_MODULES = Object.fromEntries(JUDGED.map(([title, module]) => [title, module]));
 
 /** Practice points for one module, from marked topics and accepted titles. */
 export function practicePoints(id, topics, marked, accepted) {

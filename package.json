@@ -20,6 +20,7 @@
     "lab:check": "node scripts/lab-check.mjs",
     "study:check": "node scripts/study-check.mjs",
     "workspace:check": "node scripts/workspace-check.mjs",
+    "problems:check": "tsx src/problems/check.ts",
     "judge": "tsx src/judge/cli.ts",
     "judge:check": "tsx src/judge/check.ts",
     "sandbox:demo": "tsx src/sandbox/demo.ts",
