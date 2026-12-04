@@ -9,6 +9,107 @@ that runs C++ and Python in a locked-down Docker container.
 It is meant to run on your own machine. There are no user accounts, and it is
 **not hardened enough to host publicly**.
 
+## How to run
+
+The commands are for Windows PowerShell.
+
+### What you need
+
+| Tool | Why |
+| --- | --- |
+| [Node.js](https://nodejs.org) 22 or newer | Runs the server and the judge worker |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/), running | The database, the queue and the code sandbox |
+| [Git](https://git-scm.com) | Cloning, and downloading the question data |
+
+### First-time setup
+
+1. Get the code:
+
+   ```powershell
+   git clone https://github.com/jay3028/codeArena.git
+   cd codeArena
+   ```
+
+2. Download the two sandbox images. `gcc:14` takes about 2 GB on disk and
+   `python:3.13-slim` under 200 MB.
+
+   ```powershell
+   docker pull gcc:14
+   docker pull python:3.13-slim
+   ```
+
+3. Create the settings file and install the packages:
+
+   ```powershell
+   Copy-Item .env.example .env
+   npm install
+   ```
+
+4. Download the company and pattern lists:
+
+   ```powershell
+   npm run data:import
+   ```
+
+5. Start the database and Redis, then load the 100 problems:
+
+   ```powershell
+   npm run services:up
+   npm run seed
+   ```
+
+### Start CodeArena
+
+You need two terminals, both in the project folder. In the first, start the web
+server:
+
+```powershell
+npm run dev
+```
+
+In the second, start the judge worker:
+
+```powershell
+npm run worker
+```
+
+Then open <http://127.0.0.1:4000>.
+
+### Next time
+
+Start Docker Desktop, run `npm run services:up`, then start the server and the
+worker as above. Stop the server and the worker with `Ctrl+C`, and the database
+and Redis with:
+
+```powershell
+npm run services:down
+```
+
+### After pulling new changes
+
+```powershell
+npm install
+npm run db:migrate
+npm run seed
+```
+
+Run these while the database is up. Then restart the worker, which does not
+reload by itself.
+
+### If something goes wrong
+
+| What you see | What to do |
+| --- | --- |
+| "Question data is missing" | Run `npm run data:import`, then reload the page |
+| No problems in the arena | Run `npm run services:up`, then `npm run seed` |
+| Run or Submit keeps waiting | Start `npm run worker`, or restart it after an update |
+| The judge cannot process submissions | Check that Docker Desktop is running and both sandbox images are downloaded |
+| Port 4000 is already in use | Change `PORT` in `.env` and open that port instead |
+
+PostgreSQL is published on port **5433**, so it does not clash with a native
+install on 5432. On macOS or Linux, use `cp .env.example .env` in step 3; those
+systems have not been tested.
+
 ## Features
 
 - Four sections: Today, Learn, Practice and Progress
@@ -140,42 +241,6 @@ Design choices:
 - **The API never runs user code.** Only the worker talks to the sandbox.
 - **Compiling is sandboxed too**, because the compiler processes untrusted input.
 
-## Run it
-
-You need Node.js 22 or newer and Docker Desktop (running). Download the two
-sandbox images once. `gcc:14` takes about 2 GB on disk and `python:3.13-slim`
-under 200 MB.
-
-```powershell
-docker pull gcc:14
-```
-
-```powershell
-docker pull python:3.13-slim
-```
-
-Then set up and start the API:
-
-```powershell
-Copy-Item .env.example .env
-npm install
-npm run data:import
-npm run services:up
-npm run seed
-npm run dev
-```
-
-Start the judge in a second terminal. Without it, submissions stay `PENDING`.
-
-```powershell
-npm run worker
-```
-
-Open <http://127.0.0.1:4000>.
-
-PostgreSQL is published on port **5433**, so it does not clash with a native
-install on 5432. To stop the database and Redis, run `npm run services:down`.
-
 ## API
 
 The server answers only to `127.0.0.1`, `localhost` and `[::1]`; a request under any
@@ -286,6 +351,10 @@ machine everyone shares one limit.
 | Command | What it checks | Needs |
 | --- | --- | --- |
 | `npm run typecheck` | Types | nothing |
+| `npm run study:check` | Study tool rules and content | nothing |
+| `npm run workspace:check` | The editor's key handling and bracket matching | nothing |
+| `npm run problems:check` | Problem solutions against their samples and brute force | nothing |
+| `npm run lab:check` | Lesson visualizations and code listings | Docker |
 | `npm run sandbox:check` | Each sandbox limit holds | Docker |
 | `npm run judge:check` | Verdicts for correct and bad programs | Docker, seeded database |
 | `npm run e2e:check` | API, queue, worker and recovery | Docker, seeded database, your own worker stopped |
@@ -295,8 +364,9 @@ endless loop and sleep, memory bomb, network connection, file writes, killing or
 freezing the parent process, output flood and compile bomb. None is accepted, and
 a normal submission still passes afterwards.
 
-GitHub Actions (`.github/workflows/check.yml`) runs `typecheck`, `study:check`
-and `lab:check` on each push and pull request. The comparisons with the imported
+GitHub Actions (`.github/workflows/check.yml`) runs `typecheck`, `study:check`,
+`workspace:check`, `problems:check` and `lab:check` on each push and pull
+request. The comparisons with the imported
 question data are skipped there, because that data is not in git.
 
 Measured on one Windows 11 development machine with Docker Desktop, concurrency 2:
