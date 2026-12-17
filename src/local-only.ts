@@ -1,7 +1,7 @@
 import type { RequestHandler } from "express";
 
-// The names this machine is reached by. The API has no accounts, so it answers
-// to no other: a web page elsewhere can point its own domain name at 127.0.0.1
+// The names this machine is reached by. The API is not hardened for public use, so
+// it answers to no other: a web page elsewhere can point its own domain name at 127.0.0.1
 // (DNS rebinding), and its requests then carry that name in the Host header.
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 

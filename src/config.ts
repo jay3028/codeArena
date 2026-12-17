@@ -30,4 +30,5 @@ export const config = {
   maxPendingSubmissions: integer("MAX_PENDING_SUBMISSIONS", 500, 0),
   runRatePerMinute: integer("RUN_RATE_PER_MINUTE", 30, 1),
   maxPendingRuns: integer("MAX_PENDING_RUNS", 20, 0),
+  authRatePerMinute: integer("AUTH_RATE_PER_MINUTE", 10, 1),
 };

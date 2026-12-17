@@ -3,6 +3,8 @@
 // shown as text: compiler messages and program output are built from user code.
 import { h } from "../dom.js";
 import * as store from "../store.js";
+import { api, currentUser, onUser, send } from "../session.js";
+import { LANGUAGE_NAMES, VERDICTS } from "../verdicts.js";
 import { LEVEL_NAMES, syncJudged } from "../study/progress.js";
 import { createEditor } from "../workspace/editor.js";
 import { normalise } from "../workspace/editing.js";
@@ -12,16 +14,6 @@ const STARTERS = {
   python: "# Read from standard input and print the answer.\n",
   cpp: "#include <iostream>\nusing namespace std;\n\nint main() {\n    \n}\n",
 };
-const LANGUAGE_NAMES = { python: "Python", cpp: "C++" };
-
-const VERDICTS = {
-  ACCEPTED: ["Accepted", "good"],
-  WRONG_ANSWER: ["Wrong answer", "bad"],
-  TIME_LIMIT_EXCEEDED: ["Time limit exceeded", "warn"],
-  RUNTIME_ERROR: ["Runtime error", "bad"],
-  COMPILATION_ERROR: ["Compilation error", "warn"],
-};
-
 // Storage can be unavailable (private windows), so it is only a convenience.
 function load(key) {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -30,26 +22,38 @@ function save(key, value) {
   try { localStorage.setItem(key, value); } catch { /* not important */ }
 }
 
-// Submissions of this visit, newest first, and each problem's last run. Kept
-// here so that leaving the page and coming back does not lose them.
+// The signed-in user's submissions, newest first, and each problem's last run.
+// Kept here so that leaving the page and coming back does not lose them.
 const history = [];
+let historyOwner = null;
 const runs = new Map();
 let redraw = () => {};
 
-async function api(path, options) {
-  let response;
-  try {
-    response = await fetch(path, options);
-  } catch {
-    throw new Error("Cannot reach the server. Is `npm run dev` running?");
-  }
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || `The server answered ${response.status}`);
-  return body;
+// One user's submissions must never be shown to the next.
+function ownHistory(user) {
+  if ((user?.id ?? null) === historyOwner) return;
+  historyOwner = user?.id ?? null;
+  history.length = 0;
+  redraw();
 }
+onUser(ownHistory);
 
-const send = (path, body) =>
-  api(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+/** Adds the saved submissions that are not listed yet. */
+async function loadHistory() {
+  const user = await currentUser();
+  ownHistory(user);
+  if (!user) return;
+  const rows = await api("/submissions");
+  if (user.id !== historyOwner) return;
+  for (const { problem_id: problemId, created_at, ...row } of rows) {
+    if (history.some((entry) => entry.id === row.id)) continue;
+    const entry = { ...row, problemId, sentAt: Date.now() };
+    history.push(entry);
+    if (!finished(entry)) followSubmission(entry);
+  }
+  history.sort((a, b) => b.id - a.id);
+  redraw();
+}
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -74,7 +78,8 @@ function describe(entry) {
 
 async function followSubmission(entry) {
   const giveUpAt = Date.now() + 5 * 60000;
-  while (!finished(entry)) {
+  // Stops if the entry is dropped because the user changed.
+  while (!finished(entry) && history.includes(entry)) {
     await pause(Date.now() - entry.sentAt < 20000 ? 800 : 2500);
     try {
       const { status, verdict, runtime_ms, failed_test, message } = await api(`/submissions/${entry.id}`);
@@ -263,7 +268,7 @@ export async function arena(params, ctx) {
         h("div", { class: "sample" }, block("Input", sample.input), block("Output", sample.expected_output)),
       ]),
     ]],
-    ["submissions", "Submissions", [h("p", { class: "muted", text: "Since this page was loaded." }), past]],
+    ["submissions", "Submissions", [past]],
   ]);
 
   // Only write changes, so screen readers do not repeat themselves on each poll.
@@ -301,7 +306,10 @@ export async function arena(params, ctx) {
               h("a", { href: `#/arena/${entry.problemId}`, text: `#${entry.id} ${entry.title} (${LANGUAGE_NAMES[entry.language]})` }),
               h("b", { class: stateTone, text: stateText }));
           })
-        : [h("li", { class: "muted", text: "No submissions yet." })]));
+        : [h("li", { class: "muted" },
+            historyOwner === null
+              ? h("a", { href: "#/account", text: "Sign in to submit and see your history." })
+              : "No submissions yet.")]));
   }
 
   function refuse(panel, text) {
@@ -345,6 +353,11 @@ export async function arena(params, ctx) {
   async function submit() {
     if (submitButton.disabled) return;
     if (!editor.value.trim()) return refuse("result", "Write some code first.");
+    if (!(await currentUser())) {
+      refuse("result", "");
+      detail.replaceChildren(h("a", { href: "#/account", text: "Sign in or create an account to submit." }), " Your code is kept.");
+      return;
+    }
     const chosen = language.value;
     sending = true;
     submitButton.disabled = true;
@@ -385,6 +398,8 @@ export async function arena(params, ctx) {
 
   redraw = render;
   ctx.onCleanup(() => { redraw = () => {}; });
+  // The page is usable without it, so a failure is not an error.
+  loadHistory().catch(() => {});
   ctx.onCleanup(store.onChange(render));
   loadDraft();
   render();

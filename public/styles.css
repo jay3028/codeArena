@@ -703,3 +703,45 @@ pre.none { color: var(--faint); }
   .roadmaps.learn-tools, .roadmaps.practice-tools { grid-template-columns: minmax(0, 1fr); }
   .plan-views { display: none; }
 }
+
+/* ---------- account and history ---------- */
+.account-form { display: grid; gap: 14px; max-width: 420px; }
+.account-form label { display: grid; gap: 6px; color: var(--muted); }
+.account-form input { padding: 10px 12px; font: inherit; color: var(--text); background: var(--inset); border: 1px solid var(--line-soft); }
+.account-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.history { list-style: none; margin: 0; padding: 0; }
+.history li + li { border-top: 1px solid var(--line-soft); }
+.history-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 10px 0; }
+.history-row a { margin-right: auto; }
+
+/* ---------- analytics ---------- */
+.analytics { display: grid; gap: 16px; }
+.analytics > p { margin: 0; }
+.analytics h3 { margin-bottom: 14px; }
+.analytics-title { font-size: 1.3rem; }
+.focus { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.scores { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.score-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 5px; }
+.score-bar { height: 8px; background: var(--line-soft); border-radius: 4px; overflow: hidden; }
+.score-bar i { display: block; width: var(--value); height: 100%; background: var(--bad); }
+.score-bar.medium i { background: var(--warn); }
+.score-bar.strong i { background: var(--good); }
+
+/* ---------- performance panels ---------- */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
+.stat { display: grid; gap: 6px; align-content: start; }
+.stat-label { font: 700 0.72rem var(--head); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.stat-value { font: 800 1.5rem/1.15 var(--hero); overflow-wrap: anywhere; }
+.stat a { font-size: 0.8rem; }
+.chart { width: 100%; height: auto; }
+.chart text { fill: var(--muted); font-size: 11px; }
+.chart .bar-good { fill: var(--good); }
+.chart .bar-miss { fill: var(--bad); }
+.legend { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; }
+.key { display: inline-block; width: 12px; height: 12px; border-radius: 2px; }
+.key.good { background: var(--good); }
+.key.miss { background: var(--bad); }
+.mistakes { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 12px; }
+.mistakes span { display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 0.85rem; }
+.mistakes em { font-style: normal; color: var(--muted); }
+.advice { margin: 0; }

@@ -19,6 +19,7 @@
     "data:import": "tsx src/data/import.ts",
     "lab:check": "node scripts/lab-check.mjs",
     "study:check": "node scripts/study-check.mjs",
+    "analytics:check": "node scripts/analytics-check.mjs",
     "workspace:check": "node scripts/workspace-check.mjs",
     "problems:check": "tsx src/problems/check.ts",
     "judge": "tsx src/judge/cli.ts",

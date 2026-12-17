@@ -1,8 +1,9 @@
 // Starts its own API and worker and checks submit -> queue -> verdict end to end,
-// including attack programs, a burst, rate and queue limits, a submission that
+// including accounts, attack programs, a burst, rate and queue limits, a submission that
 // was never queued, and a killed worker.
 // Stop any other worker first, or it will take some of the jobs.
 import { spawn, execFileSync, type ChildProcess } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
@@ -18,7 +19,7 @@ const logs: string[] = [];
 const children: ChildProcess[] = [];
 function start(file: string, env: Record<string, string> = {}): ChildProcess {
   const child = spawn(process.execPath, ["--import", "tsx", file], {
-    env: { ...process.env, PORT: String(PORT), SUBMIT_RATE_PER_MINUTE: "1000", ...env },
+    env: { ...process.env, PORT: String(PORT), SUBMIT_RATE_PER_MINUTE: "1000", AUTH_RATE_PER_MINUTE: "1000", ...env },
     stdio: ["ignore", "pipe", "pipe"],
   });
   child.stdout!.on("data", (d) => logs.push(String(d)));
@@ -36,12 +37,22 @@ function report(name: string, passed: boolean, detail?: unknown): void {
   }
 }
 
-const post = (body: unknown) =>
-  fetch(`${BASE}/submissions`, {
+const postJson = (url: string, body: unknown, cookie = "") =>
+  fetch(url, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", cookie },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
+
+// Throwaway accounts, removed at the end along with their submissions.
+const PASSWORD = randomBytes(12).toString("hex");
+const USERNAMES = ["a", "b"].map((suffix) => `e2e_${randomBytes(4).toString("hex")}_${suffix}`);
+let cookie = "";
+let otherCookie = "";
+const cookieOf = (response: Response) => (response.headers.get("set-cookie") ?? "").split(";")[0]!;
+const getAs = (path: string, as = cookie) => fetch(`${BASE}${path}`, { headers: { cookie: as } });
+
+const post = (body: unknown, as = cookie) => postJson(`${BASE}/submissions`, body, as);
 
 const created: number[] = [];
 let brokenProblem: number | undefined;
@@ -54,7 +65,7 @@ async function submit(problem_id: number, language: string, code: string): Promi
 }
 
 type Row = Record<string, unknown> & { status: string; verdict: string | null };
-const get = async (id: number) => (await (await fetch(`${BASE}/submissions/${id}`)).json()) as Row;
+const get = async (id: number) => (await (await getAs(`/submissions/${id}`)).json()) as Row;
 
 async function waitFor(id: number, status: string, timeoutMs: number): Promise<Row> {
   const deadline = Date.now() + timeoutMs;
@@ -133,6 +144,37 @@ try {
     report(`Host ${host} -> ${status}`, actual === status, actual);
   }
 
+  // Accounts
+  const auth = (action: string, username: string, password: string) =>
+    postJson(`${BASE}/auth/${action}`, { username, password });
+  {
+    const [mine, other] = USERNAMES as [string, string];
+    const registered = await auth("register", mine, PASSWORD);
+    const flags = registered.headers.get("set-cookie") ?? "";
+    cookie = cookieOf(registered);
+    report("register signs in with an HttpOnly, SameSite cookie", registered.status === 201 && /HttpOnly/i.test(flags) && /SameSite=Strict/i.test(flags), { status: registered.status, flags });
+    otherCookie = cookieOf(await auth("register", other, PASSWORD));
+    const expected: [string, Promise<Response>, number][] = [
+      ["a taken name, in another case", auth("register", mine.toUpperCase(), PASSWORD), 409],
+      ["a short password", auth("register", "e2e_short", "1234567"), 400],
+      ["a name with spaces", auth("register", "not a name", PASSWORD), 400],
+      ["a wrong password", auth("login", mine, `${PASSWORD}x`), 401],
+      ["an unknown user", auth("login", "e2e_nobody", PASSWORD), 401],
+      ["signing in", auth("login", mine, PASSWORD), 200],
+      ["submitting while signed out", post({ problem_id: problem, language: "python", code: GOOD }, ""), 401],
+      ["history while signed out", getAs("/submissions", ""), 401],
+      ["a tampered token", getAs("/submissions", `${cookie}x`), 401],
+    ];
+    for (const [name, request_, status] of expected) {
+      const actual = (await request_).status;
+      report(`${name} -> ${status}`, actual === status, actual);
+    }
+    const left = await postJson(`${BASE}/auth/logout`, {}, cookie);
+    report("signing out clears the cookie", left.status === 204 && /codearena_token=;/.test(left.headers.get("set-cookie") ?? ""), left.status);
+    const stored = await pool.query<{ password_hash: string }>("SELECT password_hash FROM users WHERE username = $1", [mine]);
+    report("the password is not stored as typed", !stored.rows[0]!.password_hash.includes(PASSWORD));
+  }
+
   // Bad requests
   const valid = { problem_id: problem, language: "python", code: GOOD };
   const rejected: [string, unknown, number][] = [
@@ -149,8 +191,8 @@ try {
     const response = await post(body);
     report(`rejects ${name} (${status})`, response.status === status, response.status);
   }
-  report("unknown submission is 404", (await fetch(`${BASE}/submissions/999999999`)).status === 404);
-  report("bad submission id is 400", (await fetch(`${BASE}/submissions/abc`)).status === 400);
+  report("unknown submission is 404", (await getAs("/submissions/999999999")).status === 404);
+  report("bad submission id is 400", (await getAs("/submissions/abc")).status === 400);
 
   // Run: the user's code on the user's input, with its output returned
   {
@@ -194,10 +236,40 @@ try {
   }
   const fields = Object.keys(await get(created[0]!)).sort().join();
   report(
-    "result holds no source code or test data",
-    fields === "created_at,failed_test,id,language,message,problem_id,runtime_ms,status,verdict",
+    "result holds no test data",
+    fields === "created_at,failed_test,id,language,message,problem_id,runtime_ms,source_code,status,verdict",
     fields,
   );
+  {
+    const theirs = (await getAs(`/submissions/${created[0]}`, otherCookie)).status;
+    report("another user's submission is 404", theirs === 404, theirs);
+    const list = (await (await getAs("/submissions")).json()) as Row[];
+    report("history lists own submissions, newest first", list.map((r) => r.id).join() === [...created].reverse().join(), list.length);
+    const none = (await (await getAs("/submissions", otherCookie)).json()) as Row[];
+    report("another user's history is empty", none.length === 0, none.length);
+
+    // The six above, in order: A, A, W, T, R, C
+    const stats = (await (await getAs("/submissions/stats")).json()) as Record<string, unknown>[];
+    const sum = stats[0] ?? {};
+    report(
+      "stats total the verdicts, leaving compilation errors out of the tries",
+      stats.length === 1 && sum.attempts === 5 && sum.attempts_to_accept === 1 && sum.wrong_answer === 1 &&
+        sum.time_limit === 1 && sum.runtime_error === 1 && sum.compile_error === 1,
+      stats,
+    );
+    const activity = (await (await getAs("/submissions/activity")).json()) as { at: string; verdict: string }[];
+    report(
+      "activity lists each finished submission with its verdict",
+      activity.length === 6 && activity.every((a) => Number.isFinite(Date.parse(a.at)) && a.verdict),
+      activity,
+    );
+    const noActivity = (await (await getAs("/submissions/activity", otherCookie)).json()) as unknown[];
+    report("another user's activity is empty", noActivity.length === 0, noActivity);
+    const empty = (await (await getAs("/submissions/stats", otherCookie)).json()) as unknown[];
+    report("another user's stats are empty", empty.length === 0, empty);
+    const signedOut = (await getAs("/submissions/stats", "")).status;
+    report("stats while signed out -> 401", signedOut === 401, signedOut);
+  }
 
   // Attack programs: none may be accepted, and the judge must survive them all.
   const answer = "print(sum(map(int, input().split())))";
@@ -229,12 +301,8 @@ try {
 
   // Rate limit and queue cap, on a second API whose queue is always "full"
   start("src/server.ts", { PORT: "4101", SUBMIT_RATE_PER_MINUTE: "3", MAX_PENDING_SUBMISSIONS: "0" });
-  const limited = () =>
-    fetch("http://127.0.0.1:4101/submissions", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ problem_id: problem, language: "python", code: GOOD }),
-    });
+  const limited = (as = cookie) =>
+    postJson("http://127.0.0.1:4101/submissions", { problem_id: problem, language: "python", code: GOOD }, as);
   for (let i = 0; i < 50; i++) {
     try {
       await fetch("http://127.0.0.1:4101/problems");
@@ -252,6 +320,8 @@ try {
   }
   report("a full queue is refused with 503", statuses.slice(0, 3).join() === "503,503,503", statuses);
   report("too many submissions get 429 with Retry-After", statuses[3] === 429 && Number(retryAfter) > 0, { statuses, retryAfter });
+  const otherStatus = (await limited(otherCookie)).status;
+  report("the limit is per user", otherStatus === 503, otherStatus);
 
   // Burst
   const burstStart = Date.now();
@@ -266,8 +336,9 @@ try {
 
   // Saved but never queued, as if Redis had been down
   const orphan = await pool.query<{ id: number }>(
-    "INSERT INTO submissions (problem_id, language, source_code) VALUES ($1, 'python', $2) RETURNING id",
-    [problem, GOOD],
+    `INSERT INTO submissions (problem_id, language, source_code, user_id)
+     SELECT $1, 'python', $2, id FROM users WHERE username = $3 RETURNING id`,
+    [problem, GOOD, USERNAMES[0]],
   );
   const orphanId = orphan.rows[0]!.id;
   created.push(orphanId);
@@ -331,6 +402,7 @@ try {
   await sleep(500);
   await pool.query("DELETE FROM submissions WHERE id = ANY($1::int[])", [created]);
   if (brokenProblem) await pool.query("DELETE FROM problems WHERE id = $1", [brokenProblem]);
+  await pool.query("DELETE FROM users WHERE username = ANY($1::text[])", [USERNAMES]);
   await pool.end();
 
   // A killed worker cannot clean up after itself; the sweep does it for it.

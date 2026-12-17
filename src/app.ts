@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import express, { type ErrorRequestHandler } from "express";
 import { localOnly } from "./local-only.js";
+import { authRouter } from "./routes/auth.js";
 import { problemsRouter } from "./routes/problems.js";
 import { runsRouter } from "./routes/runs.js";
 import { submissionsRouter } from "./routes/submissions.js";
@@ -28,6 +29,7 @@ app.use(
   }),
 );
 
+app.use("/auth", authRouter);
 app.use("/problems", problemsRouter);
 app.use("/submissions", submissionsRouter);
 app.use("/runs", runsRouter);
