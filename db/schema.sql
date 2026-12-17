@@ -17,9 +17,20 @@ CREATE TABLE test_cases (
   UNIQUE (problem_id, position)
 );
 
+CREATE TABLE users (
+  id            integer     GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  username      text        NOT NULL CHECK (username ~ '^[A-Za-z0-9_]{3,30}$'),
+  password_hash text        NOT NULL,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+-- Names that differ only in case are the same name.
+CREATE UNIQUE INDEX users_username_idx ON users (lower(username));
+
 CREATE TABLE submissions (
   id          integer     GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   problem_id  integer     NOT NULL REFERENCES problems (id),
+  -- Empty for submissions made before there were accounts.
+  user_id     integer     REFERENCES users (id) ON DELETE CASCADE,
   language    text        NOT NULL CHECK (language IN ('cpp', 'python')),
   source_code text        NOT NULL,
   status      text        NOT NULL DEFAULT 'PENDING'
@@ -42,3 +53,4 @@ CREATE TABLE submissions (
 );
 
 CREATE INDEX submissions_problem_created_idx ON submissions (problem_id, created_at);
+CREATE INDEX submissions_user_idx ON submissions (user_id, id DESC);

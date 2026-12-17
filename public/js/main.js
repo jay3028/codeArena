@@ -9,6 +9,9 @@ import { learn } from "./views/learn.js";
 import { practice } from "./views/practice.js";
 import { lessonPage } from "./views/lesson.js";
 import * as study from "./views/study.js";
+import { accountPage } from "./views/account.js";
+import { analyticsPage } from "./views/analytics.js";
+import { currentUser, onUser } from "./session.js";
 import { setGoal } from "./store.js";
 import { ROADMAPS } from "./lab/curriculum.js";
 
@@ -30,6 +33,8 @@ const ROUTES = [
   [/^\/company\/(?<id>[a-z0-9-]+)$/, library.company, "practice", "Company"],
   [/^\/arena(?:\/(?<id>\d+))?$/, arena, "practice", "Code arena"],
   [/^\/dashboard$/, dashboardPage, "progress", "Progress"],
+  [/^\/analytics$/, analyticsPage, "progress", "Analytics"],
+  [/^\/account$/, accountPage, "account", "Account"],
 ];
 
 /** Where an address of the removed roadmap pages leads now, or null. */
@@ -134,6 +139,10 @@ document.querySelector("[data-skip]").addEventListener("click", (event) => {
   event.preventDefault();
   view.focus();
 });
+
+const accountLink = links.querySelector('[data-nav="account"]');
+onUser((user) => (accountLink.textContent = user ? user.username : "Sign in"));
+currentUser();
 
 addEventListener("hashchange", () => route(true));
 route(false);

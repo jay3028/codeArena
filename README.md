@@ -6,7 +6,7 @@ that runs C++ and Python in a locked-down Docker container.
 
 ![CodeArena's patterns page](docs/screenshot.jpg)
 
-It is meant to run on your own machine. There are no user accounts, and it is
+It is meant to run on your own machine. It has simple user accounts, but it is
 **not hardened enough to host publicly**.
 
 ## How to run
@@ -207,7 +207,7 @@ Notes on the data:
 - The dataset's acceptance rate column looks wrong, so it is not shown.
 - Some links may be LeetCode premium problems.
 
-Solved marks and bookmarks are stored in your browser only. Clearing site data
+Solved marks and bookmarks are stored in your browser only, even when signed in. Clearing site data
 erases them.
 
 ## Hero image
@@ -241,6 +241,21 @@ Design choices:
 - **The API never runs user code.** Only the worker talks to the sandbox.
 - **Compiling is sandboxed too**, because the compiler processes untrusted input.
 
+## Accounts
+
+Submitting needs an account; browsing, the lessons and Run do not. Create one
+under **Sign in**. Each user sees only their own submissions, with the code, under
+their name in the menu.
+
+- Passwords are stored as salted scrypt hashes.
+- Signing in sets a JWT in an `HttpOnly`, `SameSite=Strict` cookie that lasts 7
+  days. It is signed with `JWT_SECRET`, or with a random secret kept in
+  `.jwt-secret`.
+- Signing out removes the cookie. A copied token stays valid until it expires.
+- There is no password reset, account deletion or email.
+- Solved marks and bookmarks are still kept in the browser, not in the account.
+- Submissions made before accounts existed belong to no one and are not listed.
+
 ## API
 
 The server answers only to `127.0.0.1`, `localhost` and `[::1]`; a request under any
@@ -250,20 +265,36 @@ other host name gets `403`.
 | --- | --- |
 | `GET /problems` | All problems with their limits |
 | `GET /problems/:id` | One problem with its statement and sample tests only |
-| `POST /submissions` | `202` and the new submission's `id` |
-| `GET /submissions/:id` | Status, verdict, runtime, failing test number and message |
+| `POST /auth/register` | Creates an account and signs in (`201`) |
+| `POST /auth/login` | Signs in |
+| `POST /auth/logout` | Signs out (`204`) |
+| `GET /auth/me` | The signed-in `user`, or `null` |
+| `POST /submissions` | `202` and the new submission's `id`; sign-in needed |
+| `GET /submissions` | Your latest 50 submissions; sign-in needed |
+| `GET /submissions/stats` | Your finished submissions totalled by problem; sign-in needed |
+| `GET /submissions/activity` | When your finished submissions were judged, and their verdicts, for the last 90 days; sign-in needed |
+| `GET /submissions/:id` | Your submission: code, status, verdict, runtime, failing test number and message |
 | `POST /runs` | `202` and the new run's `id` |
 | `GET /runs/:id` | Status, then the compile error or what each input printed |
 
+`/auth/register` and `/auth/login` take JSON with `username` and `password`.
 A submission is JSON with `problem_id`, `language` (`cpp` or `python`) and `code`
-(at most 64 KB):
+(at most 64 KB). From PowerShell, keep the sign-in cookie in a session:
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:4000/submissions -Method Post -ContentType 'application/json' -Body '{"problem_id":1,"language":"python","code":"a,b=map(int,input().split())\nprint(a+b)"}'
+$body = @{ username = "demo_user"; password = "demo-password-123" } | ConvertTo-Json
 ```
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:4000/submissions/1
+Invoke-RestMethod http://127.0.0.1:4000/auth/register -Method Post -ContentType 'application/json' -Body $body -SessionVariable me
+```
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:4000/submissions -Method Post -ContentType 'application/json' -WebSession $me -Body '{"problem_id":1,"language":"python","code":"a,b=map(int,input().split())\nprint(a+b)"}'
+```
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:4000/submissions -WebSession $me
 ```
 
 ## Run
@@ -340,11 +371,12 @@ that. `status` goes from `PENDING` to `RUNNING` to `DONE`.
 
 | Setting | Default | When exceeded |
 | --- | --- | --- |
-| `SUBMIT_RATE_PER_MINUTE` | 30 per client address | `429` |
+| `SUBMIT_RATE_PER_MINUTE` | 30 per user | `429` |
+| `AUTH_RATE_PER_MINUTE` | 10 sign-ins and sign-ups per client address | `429` |
 | `MAX_PENDING_SUBMISSIONS` | 500 unfinished submissions | `503` |
 
-The rate limit is held in the API process, so it resets on restart. On a local
-machine everyone shares one limit.
+Rate limits are held in the API process, so they reset on restart. On a local
+machine everyone shares one client address.
 
 ## Testing
 
@@ -352,6 +384,7 @@ machine everyone shares one limit.
 | --- | --- | --- |
 | `npm run typecheck` | Types | nothing |
 | `npm run study:check` | Study tool rules and content | nothing |
+| `npm run analytics:check` | How weak and strong topics are scored | nothing |
 | `npm run workspace:check` | The editor's key handling and bracket matching | nothing |
 | `npm run problems:check` | Problem solutions against their samples and brute force | nothing |
 | `npm run lab:check` | Lesson visualizations and code listings | Docker |
@@ -394,6 +427,7 @@ Most of that time is creating and removing a container for every test.
 | `#/problems`, `#/category/<name>` | Problem lists |
 | `#/companies`, `#/company/<name>` | Company question lists |
 | `#/dashboard` | Your progress |
+| `#/analytics` | Weak and strong topics, and what to work on next |
 
 Old `#/roadmaps` addresses lead to the plan or the company page.
 
@@ -408,7 +442,8 @@ Old `#/roadmaps` addresses lead to the plan or the company page.
   supported.
 - The editor is small and written for this project: no autocomplete, and it
   colours neither block comments nor multi-line strings correctly.
-- Progress is not synced between browsers or devices.
+- Progress is not synced between browsers or devices; only submissions are saved
+  to the account.
 - Companies are shown with letter badges, not their logos.
 
 ## Problems

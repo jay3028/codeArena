@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .env
+.jwt-secret
 *.log
 # Third-party question data (no licence): rebuild with `npm run data:import`
 /data/

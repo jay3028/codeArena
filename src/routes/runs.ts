@@ -10,7 +10,7 @@ export const runsRouter = Router();
 
 export const MAX_INPUTS = 5;
 const MAX_INPUT_BYTES = 64 * 1024; // all inputs together
-const limitRuns = rateLimit(config.runRatePerMinute, 60_000);
+const limitRuns = rateLimit(config.runRatePerMinute, 60_000, "Too many runs, try again later");
 
 runsRouter.post("/", limitRuns, express.json({ limit: "400kb" }), async (req, res) => {
   const source = readSource(req.body);

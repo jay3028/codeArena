@@ -6,6 +6,8 @@ import { CATEGORIES, inCategory } from "../categories.js";
 import { difficultyCounts, level, meter, solvedCount } from "../components.js";
 import { LESSONS, lessonById } from "../lab/curriculum.js";
 import { syncJudged } from "../study/progress.js";
+import { streak } from "../analytics/trend.js";
+import { performancePanels } from "./performance.js";
 
 const panel = (title, size, ...children) =>
   h("div", { class: `frame pad ${size}` }, h("h3", { text: title }), ...children);
@@ -67,17 +69,7 @@ function activity(times) {
 }
 
 /** Consecutive days ending today, or yesterday if today is still empty. */
-function streakOf(days) {
-  const ago = (n) => {
-    const d = new Date();
-    d.setHours(12, 0, 0, 0);
-    d.setDate(d.getDate() - n);
-    return store.dayOf(d);
-  };
-  let streak = 0;
-  for (let n = days.has(ago(0)) ? 0 : 1; days.has(ago(n)); n++) streak++;
-  return streak;
-}
+const streakOf = (days) => streak(days);
 
 function learning() {
   const studied = LESSONS.filter((l) => store.lesson(l.id).opened);
@@ -116,6 +108,7 @@ function linkList(entries, bySlug, empty) {
 async function dashboard(ctx, { problems, bySlug, companies }) {
   const arenaTotal = (await syncJudged()).length || null;
   const grid = h("div", { class: "dash" });
+  const performance = await performancePanels({ problems, bySlug, daysStudied: store.studyDays() });
 
   function draw() {
     const solved = store.solved().filter(([slug]) => bySlug.has(slug));
@@ -161,7 +154,7 @@ async function dashboard(ctx, { problems, bySlug, companies }) {
 
     const marks = store.bookmarks();
     grid.replaceChildren(
-      total, levels, companyPanel, days,
+      ...performance, total, levels, companyPanel, days,
       panel("Recently marked", "half", linkList(solved, bySlug, "No LeetCode problem marked as solved yet.")),
       topics,
       learning(),
@@ -181,6 +174,7 @@ export async function dashboardPage(_params, ctx) {
     h("div", { class: "section-head" },
       h("div", null,
         h("h1", { class: "page-title", text: "Your progress" }),
-        h("p", { text: "Saved in this browser only. Clearing site data erases it." }))),
+        h("p", { text: "Saved in this browser only. Clearing site data erases it." })),
+      h("a", { class: "btn small", href: "#/analytics", text: "Weak and strong topics" })),
     await dashboard(ctx, { problems, bySlug, companies }));
 }
