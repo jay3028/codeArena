@@ -1,15 +1,10 @@
 // What this browser remembers: solved and bookmarked problems, with when.
-// There are no accounts, so it is not shared with other browsers or devices.
+// Signed in, sync.js also keeps it in the account, so that other browsers and
+// devices have it too.
 
 const KEY = "codearena.progress.v1";
 
-function read() {
-  let saved;
-  try {
-    saved = JSON.parse(localStorage.getItem(KEY));
-  } catch {
-    saved = null; // storage blocked or damaged: start empty
-  }
+function normalise(saved) {
   return {
     solved: saved?.solved ?? {},
     bookmarks: saved?.bookmarks ?? {},
@@ -23,7 +18,19 @@ function read() {
     patterns: saved?.patterns ?? {},
     goal: saved?.goal ?? "beginner",
     daily: saved?.daily ?? null,
+    // The account this belongs to, once it has been saved to one.
+    owner: saved?.owner ?? null,
   };
+}
+
+function read() {
+  let saved;
+  try {
+    saved = JSON.parse(localStorage.getItem(KEY));
+  } catch {
+    saved = null; // storage blocked or damaged: start empty
+  }
+  return normalise(saved);
 }
 
 let state = read();
@@ -45,6 +52,29 @@ addEventListener("storage", (event) => {
   state = read();
   notify();
 });
+
+/** The progress to save to the account. Which account it is in is not part of it. */
+export function snapshot() {
+  const { owner: _, ...rest } = state;
+  return structuredClone(rest);
+}
+
+export function empty() {
+  const { owner: _, ...rest } = normalise(null);
+  return rest;
+}
+export const owner = () => state.owner;
+
+/** Replaces everything, for progress that came from the account. */
+export function adopt(next, ownerId) {
+  state = normalise({ ...next, owner: ownerId });
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    // Still works for this visit.
+  }
+  notify();
+}
 
 export function onChange(listener) {
   listeners.add(listener);

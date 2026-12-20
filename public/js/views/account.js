@@ -2,6 +2,7 @@
 // Everything from the server is shown as text.
 import { h } from "../dom.js";
 import { api, currentUser, signIn, signOut } from "../session.js";
+import { flush } from "../sync.js";
 import { LANGUAGE_NAMES, VERDICTS } from "../verdicts.js";
 
 function signInForm(ctx, redraw) {
@@ -78,6 +79,7 @@ export async function accountPage(_params, ctx) {
     const submissions = await api("/submissions");
     const leave = h("button", { type: "button", class: "btn ghost small", text: "Sign out" });
     leave.addEventListener("click", async () => {
+      await flush(); // the last changes, while the cookie still works
       await signOut();
       if (ctx.alive()) await draw();
     });
@@ -85,7 +87,7 @@ export async function accountPage(_params, ctx) {
       h("div", { class: "section-head" },
         h("div", null,
           h("h1", { class: "page-title", text: user.username }),
-          h("p", { text: "Your latest 50 submissions." })),
+          h("p", { text: "Your latest 50 submissions. Solved problems, bookmarks and lessons are saved to this account." })),
         leave),
       h("div", { class: "frame pad" },
         submissions.length

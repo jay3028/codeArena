@@ -54,3 +54,14 @@ CREATE TABLE submissions (
 
 CREATE INDEX submissions_problem_created_idx ON submissions (problem_id, created_at);
 CREATE INDEX submissions_user_idx ON submissions (user_id, id DESC);
+
+-- What each user has solved, bookmarked and studied, so that it follows them to
+-- other browsers and devices.
+CREATE TABLE user_progress (
+  user_id    integer     PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+  -- The browser's progress, as it keeps it. The server does not read inside it.
+  data       jsonb       NOT NULL,
+  -- Goes up by one on every save. A save that names an older version is refused.
+  version    integer     NOT NULL DEFAULT 1,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);

@@ -173,6 +173,28 @@ try {
     report("signing out clears the cookie", left.status === 204 && /codearena_token=;/.test(left.headers.get("set-cookie") ?? ""), left.status);
     const stored = await pool.query<{ password_hash: string }>("SELECT password_hash FROM users WHERE username = $1", [mine]);
     report("the password is not stored as typed", !stored.rows[0]!.password_hash.includes(PASSWORD));
+
+    // Saved progress
+    const putProgress = (body: unknown, as = cookie) =>
+      fetch(`${BASE}/progress`, { method: "PUT", headers: { "content-type": "application/json", cookie: as }, body: JSON.stringify(body) });
+    report("progress while signed out -> 401", (await getAs("/progress", "")).status === 401 && (await putProgress({ data: {}, version: 0 }, "")).status === 401);
+    const empty = (await (await getAs("/progress")).json()) as { data: unknown; version: number };
+    report("a new user has no saved progress", empty.data === null && empty.version === 0, empty);
+    const first = await putProgress({ data: { solved: { "two-sum": 1 } }, version: 0 });
+    report("the first save returns version 1", first.status === 200 && ((await first.json()) as { version: number }).version === 1);
+    const stale = await putProgress({ data: { solved: {} }, version: 0 });
+    const staleBody = (await stale.json()) as { data: { solved: object }; version: number };
+    report("a save based on an old version is refused with the newer progress (409)", stale.status === 409 && "two-sum" in staleBody.data.solved && staleBody.version === 1, staleBody);
+    const second = await putProgress({ data: { solved: { "two-sum": 1, "3sum": 2 } }, version: 1 });
+    report("a save based on the current version returns the next one", second.status === 200 && ((await second.json()) as { version: number }).version === 2);
+    const reread = (await (await getAs("/progress")).json()) as { data: { solved: object }; version: number };
+    report("progress reads back as saved", reread.version === 2 && "3sum" in reread.data.solved, reread);
+    const others = (await (await getAs("/progress", otherCookie)).json()) as { version: number };
+    report("another user's progress is separate", others.version === 0, others);
+    for (const [name, body] of [["an array", { data: [], version: 2 }], ["no data", { version: 2 }], ["a text version", { data: {}, version: "2" }], ["a negative version", { data: {}, version: -1 }]] as const) {
+      report(`progress rejects ${name} (400)`, (await putProgress(body)).status === 400);
+    }
+    report("progress over 512 KB -> 413", (await putProgress({ data: { filler: "x".repeat(600 * 1024) }, version: 2 })).status === 413);
   }
 
   // Bad requests

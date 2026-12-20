@@ -253,7 +253,12 @@ their name in the menu.
   `.jwt-secret`.
 - Signing out removes the cookie. A copied token stays valid until it expires.
 - There is no password reset, account deletion or email.
-- Solved marks and bookmarks are still kept in the browser, not in the account.
+- Solved marks, bookmarks, lesson progress, flashcard reviews and the goal are saved
+  to the account a moment after each change, so they follow you to other browsers.
+  Progress made while signed out is added to the account when you sign in. If two
+  browsers changed it, both are kept (something un-marked in one comes back if the
+  other still has it). Progress left in the browser by another account is not added.
+  Signed out, it stays in the browser only.
 - Submissions made before accounts existed belong to no one and are not listed.
 
 ## API
@@ -385,6 +390,7 @@ machine everyone shares one client address.
 | `npm run typecheck` | Types | nothing |
 | `npm run study:check` | Study tool rules and content | nothing |
 | `npm run analytics:check` | How weak and strong topics are scored | nothing |
+| `npm run progress:check` | How progress from two browsers is combined | nothing |
 | `npm run workspace:check` | The editor's key handling and bracket matching | nothing |
 | `npm run problems:check` | Problem solutions against their samples and brute force | nothing |
 | `npm run lab:check` | Lesson visualizations and code listings | Docker |

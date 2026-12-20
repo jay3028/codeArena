@@ -13,6 +13,7 @@ import { accountPage } from "./views/account.js";
 import { analyticsPage } from "./views/analytics.js";
 import { currentUser, onUser } from "./session.js";
 import { setGoal } from "./store.js";
+import "./sync.js";
 import { ROADMAPS } from "./lab/curriculum.js";
 
 const ROUTES = [

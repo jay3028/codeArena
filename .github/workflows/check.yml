@@ -21,6 +21,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run study:check
       - run: npm run analytics:check
+      - run: npm run progress:check
       - run: npm run workspace:check
       - run: npm run problems:check
       # lab:check compiles and runs the lesson programs in these containers.
